@@ -3,7 +3,7 @@ from typing import Any
 
 import chess
 
-from chess_reinforce.config import get_settings
+DEFAULT_MAX_PLIES = 300
 
 
 @dataclass(frozen=True)
@@ -34,20 +34,19 @@ class GameOverError(ChessEnvironmentError):
 
 
 class ChessEnvironment:
-    def __init__(self, max_plies: int = get_settings().max_plies) -> None:
+    def __init__(self, max_plies: int = DEFAULT_MAX_PLIES) -> None:
         if max_plies < 1:
             raise ValueError(f"max plies must be >= 1, got {max_plies}")
-        self._board = chess.Board()
         self._max_plies = max_plies
         self.reset()
 
-    def reset(self, fen: str | None = None) -> None:
+    def reset(self, fen: str | None = None) -> chess.Board:
         """Start a new game"""
         self._board = chess.Board() if fen is None else chess.Board(fen)
         self._outcome = self._board.outcome(claim_draw=True)
         return self.get_observation()
 
-    def get_observation(self) -> str:
+    def get_observation(self) -> chess.Board:
         """Return the current board representation, including his move history"""
         return self._board.copy()
 
