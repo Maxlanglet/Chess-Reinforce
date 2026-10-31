@@ -1,0 +1,42 @@
+repos:
+-   repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v2.3.0
+    hooks:
+    -   id: check-yaml
+        exclude: |
+            (?x)(
+                ^alembic/versions/|
+                ^tests/
+            )
+    -   id: end-of-file-fixer
+        exclude: |
+            (?x)(
+                ^alembic/versions/|
+                ^tests/
+            )
+    -   id: trailing-whitespace
+        exclude: |
+            (?x)(
+                ^alembic/versions/|
+                ^tests/
+            )
+-   repo: https://github.com/psf/black
+    rev: 22.10.0
+    hooks:
+    - id: black
+      exclude: |
+            (?x)(
+                ^alembic/versions/|
+                ^tests/
+            )
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  # Ruff version.
+  rev: v0.17.1
+  hooks:
+    # Run the linter.
+    - id: ruff-check
+      args: [ --fix ]
+      files: ^src/
+    # Run the formatter.
+    - id: ruff-format
+      files: ^src/
