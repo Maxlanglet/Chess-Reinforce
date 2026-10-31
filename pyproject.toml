@@ -7,7 +7,10 @@ authors = [
     { email = "maxime.langlet@outlook.be" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "chess>=1.11.2",
+    "pydantic-settings>=2.16.2",
+]
 
 [project.scripts]
 chess-reinforce = "chess_reinforce:main"
@@ -15,3 +18,11 @@ chess-reinforce = "chess_reinforce:main"
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM"]

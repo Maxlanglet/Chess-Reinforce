@@ -5,28 +5,16 @@ repos:
     -   id: check-yaml
         exclude: |
             (?x)(
-                ^alembic/versions/|
                 ^tests/
             )
     -   id: end-of-file-fixer
         exclude: |
             (?x)(
-                ^alembic/versions/|
                 ^tests/
             )
     -   id: trailing-whitespace
         exclude: |
             (?x)(
-                ^alembic/versions/|
-                ^tests/
-            )
--   repo: https://github.com/psf/black
-    rev: 22.10.0
-    hooks:
-    - id: black
-      exclude: |
-            (?x)(
-                ^alembic/versions/|
                 ^tests/
             )
 - repo: https://github.com/astral-sh/ruff-pre-commit
