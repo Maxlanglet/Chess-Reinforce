@@ -1,0 +1,67 @@
+from dataclasses import dataclass
+
+from chess_reinforce.agents.base import Agent
+from chess_reinforce.game import GameRecord, play_game
+
+
+@dataclass(frozen=True)
+class PlayedGame:
+    white: Agent
+    black: Agent
+    record: GameRecord
+
+
+@dataclass
+class MatchResult:
+    agent: str
+    opponent: str
+    wins: int = 0
+    draws: int = 0
+    losses: int = 0
+    unfinished: int = 0
+
+    @property
+    def games(self) -> int:
+        return self.wins + self.draws + self.losses + self.unfinished
+
+    @property
+    def score(self) -> float:
+        if self.games == 0:
+            return 0.0
+
+        return (self.wins + 0.5 * (self.draws + self.unfinished)) / self.games
+
+    def add(self, record: GameRecord, agent_is_white: bool) -> None:
+        match record.result:
+            case "1/2-1/2":
+                self.draws += 1
+            case "*":
+                self.draws += 1
+
+            case "1-0" | "0-1":
+                agent_won = (record.result == "1-0") == agent_is_white
+                if agent_won:
+                    self.wins += 1
+                else:
+                    self.losses += 1
+            case other:
+                raise ValueError(f"Unknown Result {other}")
+
+
+def agent_name(agent: Agent) -> str:
+    return type(agent).__name__
+
+
+def play_match(
+    agent: Agent, opponent: Agent, num_pairs: int, max_plies: int
+) -> tuple[MatchResult, list[PlayedGame]]:
+    result = MatchResult(agent=agent_name(agent), opponent=agent_name(opponent))
+    games: list[PlayedGame] = []
+    for _ in range(num_pairs):
+        for agent_is_white in (True, False):
+            white, black = (agent, opponent) if agent_is_white else (opponent, agent)
+            record = play_game(white, black, max_plies=max_plies)
+            result.add(record, agent_is_white)
+            games.append(PlayedGame(agent_name(white), agent_name(black), record))
+
+    return result, games
