@@ -15,20 +15,20 @@ Rules for the whole project:
 ## Status overview
 
 
-| #   | Phase                                | Status      |
-| --- | ------------------------------------ | ----------- |
-| 0   | Project setup                        | Done        |
-| 1   | Chess environment                    | Done        |
-| 2   | Baseline agents and game runner      | Done        |
-| 3   | State and action encoding            | Done        |
-| 4   | REINFORCE (first learning agent)     | Next        |
-| 5   | Actor-Critic and PPO                 |             |
-| 6   | Self-play infrastructure             |             |
-| 7   | Residual policy/value network        |             |
-| 8   | Monte Carlo Tree Search (PUCT)       |             |
-| 9   | AlphaZero training pipeline          |             |
-| 10  | Optimisation (batching, parallelism) |             |
-| 11  | Evaluation and Elo                   |             |
+| #   | Phase                                | Status |
+| --- | ------------------------------------ | ------ |
+| 0   | Project setup                        | Done   |
+| 1   | Chess environment                    | Done   |
+| 2   | Baseline agents and game runner      | Done   |
+| 3   | State and action encoding            | Done   |
+| 4   | REINFORCE (first learning agent)     | Next   |
+| 5   | Actor-Critic and PPO                 |        |
+| 6   | Self-play infrastructure             |        |
+| 7   | Residual policy/value network        |        |
+| 8   | Monte Carlo Tree Search (PUCT)       |        |
+| 9   | AlphaZero training pipeline          |        |
+| 10  | Optimisation (batching, parallelism) |        |
+| 11  | Evaluation and Elo                   |        |
 
 
 ---
@@ -142,9 +142,9 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 **Files:** `models/policy_network.py`, `algorithms/reinforce.py`, `agents/policy_agent.py`
 
-- [ ] Add `torch` with CUDA (use the selector on pytorch.org); check `torch.cuda.is_available()`
-- [ ] Small CNN: input planes → a few conv layers → 4672 logits
-- [ ] Mask illegal moves by setting their logits to `-inf` before the softmax
+- [x] Add `torch` with CUDA (use the selector on pytorch.org); check `torch.cuda.is_available()`
+- [x] Small CNN: input planes → a few conv layers → 4672 logits
+- [x] Mask illegal moves by setting their logits to `-inf` before the softmax
 - [ ] `PolicyAgent` implements the `Agent` protocol (sample during training, argmax during evaluation)
 - [ ] Collect trajectories against `RandomAgent`; compute returns G_t with the correct sign per player
 - [ ] Loss -\sum_t \log \pi_\theta(a_t \mid s_t) G_t, then add a baseline to reduce variance
