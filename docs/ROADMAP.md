@@ -15,20 +15,20 @@ Rules for the whole project:
 ## Status overview
 
 
-| #   | Phase                                | Status          |
-| --- | ------------------------------------ | --------------- |
-| 0   | Project setup                        | Done            |
-| 1   | Chess environment                    | Done            |
-| 2   | Baseline agents and game runner      | **In progress** |
-| 3   | State and action encoding            | Next            |
-| 4   | REINFORCE (first learning agent)     |                 |
-| 5   | Actor-Critic and PPO                 |                 |
-| 6   | Self-play infrastructure             |                 |
-| 7   | Residual policy/value network        |                 |
-| 8   | Monte Carlo Tree Search (PUCT)       |                 |
-| 9   | AlphaZero training pipeline          |                 |
-| 10  | Optimisation (batching, parallelism) |                 |
-| 11  | Evaluation and Elo                   |                 |
+| #   | Phase                                | Status      |
+| --- | ------------------------------------ | ----------- |
+| 0   | Project setup                        | Done        |
+| 1   | Chess environment                    | Done        |
+| 2   | Baseline agents and game runner      | Done        |
+| 3   | State and action encoding            | Done        |
+| 4   | REINFORCE (first learning agent)     | Next        |
+| 5   | Actor-Critic and PPO                 |             |
+| 6   | Self-play infrastructure             |             |
+| 7   | Residual policy/value network        |             |
+| 8   | Monte Carlo Tree Search (PUCT)       |             |
+| 9   | AlphaZero training pipeline          |             |
+| 10  | Optimisation (batching, parallelism) |             |
+| 11  | Evaluation and Elo                   |             |
 
 
 ---
@@ -66,6 +66,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [x] Truncation after `max_plies`, kept separate from termination
 - [x] Reward from the mover's perspective: +1 for a win, 0 otherwise
 - [x] Tests: 20 opening moves, checkmate for each colour, stalemate, threefold repetition, promotion, castling, en passant, truncation
+- [x] `docs/01_environment.md`
 
 **Remember:** the player who moves can never lose on their own move. The loser's −1 is assigned later, by the training code.
 
@@ -73,7 +74,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 2: Baseline agents and game runner (in progress)
+## Phase 2: Baseline agents and game runner (done)
 
 **Files:** `agents/base.py`, `agents/random_agent.py`, `agents/material_agent.py`, `game.py`
 
@@ -82,13 +83,13 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [x] `Agent` protocol: `select_action(board) -> chess.Move`
 - [x] `RandomAgent` with its own seeded `random.Random`
 - [x] Tests: legal move returned, no mutation of the board, reproducible with a seed, 20 full random games
-- [ ] Move `play_game` from the tests into `src/chess_reinforce/game.py`
-- [ ] `play_game` returns a `GameRecord` (moves, result, termination reason, number of plies)
-- [ ] `MaterialAgent`: plays the move that maximises material after a one-ply lookahead
-- [ ] Tests for `MaterialAgent`: takes a free queen, avoids hanging a piece in a simple position
-- [ ] Script `scripts/play_baseline.py`: plays N games and prints wins, draws and losses
-- [ ] Benchmark: `MaterialAgent` should clearly beat `RandomAgent` over 100 games
-- [ ] `docs/02_baselines.md`
+- [x] Move `play_game` from the tests into `src/chess_reinforce/game.py`
+- [x] `play_game` returns a `GameRecord` (moves, result, termination reason, number of plies)
+- [x] `MaterialAgent`: plays the move that maximises material after a one-ply lookahead
+- [x] Tests for `MaterialAgent`: takes a free queen, avoids hanging a piece in a simple position
+- [x] Script `scripts/play_baseline.py`: plays N games and prints wins, draws and losses
+- [x] Benchmark: `MaterialAgent` should clearly beat `RandomAgent` over 100 games
+- [x] `docs/02_baselines.md`
 
 **Pointers:**
 
@@ -102,7 +103,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 3: State and action encoding (next)
+## Phase 3: State and action encoding (done)
 
 **File:** `src/chess_reinforce/environment/encoding.py`
 
@@ -110,21 +111,22 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 ### State encoding
 
-- [ ] 12 piece planes (6 piece types × 2 colours), each 8×8, values 0 or 1
-- [ ] Side to move, castling rights (4 planes), en passant square, half-move clock
-- [ ] Decide and document: always encode **from the side to move's perspective** (flip the board for Black)
-- [ ] Output shape `(C, 8, 8)` as a `numpy.float32` array (around 18 to 20 planes)
-- [ ] Tests: known pieces land on the right planes and squares, flipping is correct for Black, the shape and dtype are right
+- [x] 12 piece planes (6 piece types × 2 colours), each 8×8, values 0 or 1
+- [x] Side to move, castling rights (4 planes), en passant square, half-move clock, repetition
+- [x] Decide and document: always encode **from the side to move's perspective** (flip the board for Black)
+- [x] Output shape `(20, 8, 8)` as a `numpy.float32` array
+- [x] Tests: known pieces land on the right planes and squares, flipping is correct for Black, the shape and dtype are right
+- [ ] Remove the `logger.info(planes)` debug call from `encode_board` before training (it logs every position)
 
 
 
 ### Action encoding
 
-- [ ] Start with the 8×8×73 = 4672 AlphaZero encoding (queen-like moves, knight moves, underpromotions)
-- [ ] `move_to_index(move, board) -> int` and `index_to_move(index, board) -> chess.Move`
-- [ ] `legal_mask(board) -> np.ndarray[bool]` of shape `(4672,)`
-- [ ] Tests: round-trip `index_to_move(move_to_index(m)) == m` for every legal move in many random positions; the number of `True` values in the mask equals the number of legal moves
-- [ ] `docs/03_encoding.md` with a diagram of the planes
+- [x] 8×8×73 = 4672 AlphaZero encoding (queen-like moves, knight moves, underpromotions), with precomputed lookup tables (1858 reachable slots)
+- [x] `move_to_index(move, turn) -> int` and `index_to_move(index, board) -> chess.Move`
+- [x] `legal_mask(board) -> np.ndarray[bool]` of shape `(4672,)`
+- [x] Tests: round-trip `index_to_move(move_to_index(m)) == m` for every legal move in many random positions; the number of `True` values in the mask equals the number of legal moves
+- [x] `docs/03_encoding.md` with a diagram of the planes
 
 **Pointers:**
 
@@ -136,7 +138,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 4: REINFORCE (first learning agent)
+## Phase 4: REINFORCE (first learning agent) (next)
 
 **Files:** `models/policy_network.py`, `algorithms/reinforce.py`, `agents/policy_agent.py`
 
