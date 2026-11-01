@@ -1,0 +1,317 @@
+# Chess-Reinforce Roadmap
+
+A self-play reinforcement learning chess engine, built step by step:
+**environment → baselines → encoding → REINFORCE → PPO → self-play → AlphaZero (network + MCTS) → evaluation**.
+
+Rules for the whole project:
+
+- Correctness first, then measure, then optimise.
+- Every component gets unit tests before it is used by the next one.
+- No Stockfish evaluations as training labels. Stockfish is only allowed as a benchmark opponent.
+- Every phase ends with a short write-up in `docs/` covering the problem, the theory, the decisions and the results.
+
+---
+
+## Status overview
+
+
+| #   | Phase                                | Status          |
+| --- | ------------------------------------ | --------------- |
+| 0   | Project setup                        | Done            |
+| 1   | Chess environment                    | Done            |
+| 2   | Baseline agents and game runner      | **In progress** |
+| 3   | State and action encoding            | Next            |
+| 4   | REINFORCE (first learning agent)     |                 |
+| 5   | Actor-Critic and PPO                 |                 |
+| 6   | Self-play infrastructure             |                 |
+| 7   | Residual policy/value network        |                 |
+| 8   | Monte Carlo Tree Search (PUCT)       |                 |
+| 9   | AlphaZero training pipeline          |                 |
+| 10  | Optimisation (batching, parallelism) |                 |
+| 11  | Evaluation and Elo                   |                 |
+
+
+---
+
+
+
+## Phase 0: Project setup (done)
+
+- [x] `uv` project with Python 3.13, `src/` layout
+- [x] Dependencies: `chess`, `pydantic-settings`; dev: `pytest`
+- [x] Pre-commit with Ruff (lint and format)
+- [x] Ruff rules: `E, F, I, N, UP, B, SIM`
+- [x] `Makefile` with `make test`
+- [x] Add `ruff` and `pre-commit` to the dev group, then run `pre-commit install`
+- [ ] Fill in the `description` in `pyproject.toml`
+- [ ] Extend `.gitignore` with `__pycache__/`, `.pytest_cache/`, `checkpoints/` and `runs/`
+
+---
+
+
+
+## Phase 1: Chess environment (done)
+
+**File:** `src/chess_reinforce/environment/chess_env.py`
+
+The environment owns the rules, the game state and the rewards. It knows nothing about agents or tensors.
+
+- [x] `reset(fen=None)` returns the first observation
+- [x] `get_observation()` returns a copy of the board, including its move history
+- [x] `get_legal_actions()` returns a `list[chess.Move]`
+- [x] `step(move)` returns a frozen `StepResult` (observation, reward, terminated, truncated, info)
+- [x] `step` is atomic: an illegal move raises `IllegalMoveError` and leaves the state unchanged
+- [x] `GameOverError` when playing after the game ended
+- [x] Claimable draws end the game (`claim_draw=True`)
+- [x] Truncation after `max_plies`, kept separate from termination
+- [x] Reward from the mover's perspective: +1 for a win, 0 otherwise
+- [x] Tests: 20 opening moves, checkmate for each colour, stalemate, threefold repetition, promotion, castling, en passant, truncation
+
+**Remember:** the player who moves can never lose on their own move. The loser's −1 is assigned later, by the training code.
+
+---
+
+
+
+## Phase 2: Baseline agents and game runner (in progress)
+
+**Files:** `agents/base.py`, `agents/random_agent.py`, `agents/material_agent.py`, `game.py`
+
+**Goal:** opponents to test against, and one reusable function that plays a full game.
+
+- [x] `Agent` protocol: `select_action(board) -> chess.Move`
+- [x] `RandomAgent` with its own seeded `random.Random`
+- [x] Tests: legal move returned, no mutation of the board, reproducible with a seed, 20 full random games
+- [ ] Move `play_game` from the tests into `src/chess_reinforce/game.py`
+- [ ] `play_game` returns a `GameRecord` (moves, result, termination reason, number of plies)
+- [ ] `MaterialAgent`: plays the move that maximises material after a one-ply lookahead
+- [ ] Tests for `MaterialAgent`: takes a free queen, avoids hanging a piece in a simple position
+- [ ] Script `scripts/play_baseline.py`: plays N games and prints wins, draws and losses
+- [ ] Benchmark: `MaterialAgent` should clearly beat `RandomAgent` over 100 games
+- [ ] `docs/02_baselines.md`
+
+**Pointers:**
+
+- Piece values: pawn 1, knight 3, bishop 3, rook 5, queen 9.
+- Evaluate from the perspective of the side to move, not from White's.
+- Look ahead with `board.push(move)` / `board.pop()` on the copy you receive.
+- Break ties randomly with a seeded generator; otherwise the agent plays the same game every time.
+- `board.outcome()` in `play_game` is the ground truth for the result string (`"1-0"`, `"0-1"`, `"1/2-1/2"`).
+
+---
+
+
+
+## Phase 3: State and action encoding (next)
+
+**File:** `src/chess_reinforce/environment/encoding.py`
+
+**Goal:** turn a `chess.Board` into a tensor, and turn moves into indices the network can output.
+
+### State encoding
+
+- [ ] 12 piece planes (6 piece types × 2 colours), each 8×8, values 0 or 1
+- [ ] Side to move, castling rights (4 planes), en passant square, half-move clock
+- [ ] Decide and document: always encode **from the side to move's perspective** (flip the board for Black)
+- [ ] Output shape `(C, 8, 8)` as a `numpy.float32` array (around 18 to 20 planes)
+- [ ] Tests: known pieces land on the right planes and squares, flipping is correct for Black, the shape and dtype are right
+
+
+
+### Action encoding
+
+- [ ] Start with the 8×8×73 = 4672 AlphaZero encoding (queen-like moves, knight moves, underpromotions)
+- [ ] `move_to_index(move, board) -> int` and `index_to_move(index, board) -> chess.Move`
+- [ ] `legal_mask(board) -> np.ndarray[bool]` of shape `(4672,)`
+- [ ] Tests: round-trip `index_to_move(move_to_index(m)) == m` for every legal move in many random positions; the number of `True` values in the mask equals the number of legal moves
+- [ ] `docs/03_encoding.md` with a diagram of the planes
+
+**Pointers:**
+
+- Add `numpy` as a dependency. Keep `torch` out of `encoding.py`: convert to a tensor at the model boundary.
+- Squares in python-chess run 0 (a1) to 63 (h8). `chess.square_mirror` flips the board.
+- Queen promotions are encoded as ordinary queen-like moves; only underpromotions get their own planes.
+
+---
+
+
+
+## Phase 4: REINFORCE (first learning agent)
+
+**Files:** `models/policy_network.py`, `algorithms/reinforce.py`, `agents/policy_agent.py`
+
+- [ ] Add `torch` with CUDA (use the selector on pytorch.org); check `torch.cuda.is_available()`
+- [ ] Small CNN: input planes → a few conv layers → 4672 logits
+- [ ] Mask illegal moves by setting their logits to `-inf` before the softmax
+- [ ] `PolicyAgent` implements the `Agent` protocol (sample during training, argmax during evaluation)
+- [ ] Collect trajectories against `RandomAgent`; compute returns G_t with the correct sign per player
+- [ ] Loss -\sum_t \log \pi_\theta(a_t \mid s_t) G_t, then add a baseline to reduce variance
+- [ ] Entropy bonus to keep exploring
+- [ ] TensorBoard logging: loss, win rate against random, average game length
+- [ ] **Success:** clearly beats `RandomAgent`
+- [ ] `docs/04_policy_gradient.md`
+
+**Reading:** Spinning Up, "Intro to Policy Optimization" and "Vanilla Policy Gradient".
+
+---
+
+
+
+## Phase 5: Actor-Critic and PPO
+
+**Files:** `models/actor_critic.py`, `algorithms/ppo.py`
+
+- [ ] Shared trunk with a policy head and a value head (tanh output)
+- [ ] A2C: advantage A = G_t - V(s_t)
+- [ ] PPO clipped objective and Generalized Advantage Estimation (GAE)
+- [ ] Compare against REINFORCE: win rate per training game
+- [ ] `docs/05_actor_critic.md`
+
+**Reading:** Spinning Up, "PPO"; Schulman et al., *Proximal Policy Optimization Algorithms* (2017).
+
+---
+
+
+
+## Phase 6: Self-play infrastructure
+
+**Files:** `training/self_play.py`, `training/replay_buffer.py`
+
+- [ ] Both sides use the current model
+- [ ] Store `(state, policy_target, value_target)` with z_t from the perspective of the side to move
+- [ ] Test: in a won game, positions where the winner was to move get +1, the others −1
+- [ ] Bounded replay buffer with random sampling
+- [ ] Opponent pool of earlier checkpoints
+- [ ] Save games as PGN for inspection
+- [ ] `docs/07_self_play.md`
+
+---
+
+
+
+## Phase 7: Residual policy/value network
+
+**File:** `models/alphazero_network.py`
+
+- [ ] Initial 3×3 convolution with batch norm and ReLU
+- [ ] Residual tower (start with 4 to 6 blocks and 64 to 128 channels)
+- [ ] Policy head → 4672 logits; value head → 1 value in [-1, 1]
+- [ ] Tests: output shapes, a forward pass on a batch, tanh range
+- [ ] Measure inference speed (positions per second) on your GPU
+- [ ] `docs/06_neural_network.md`
+
+---
+
+
+
+## Phase 8: Monte Carlo Tree Search (PUCT)
+
+**File:** `algorithms/mcts.py`
+
+- [ ] `MCTSNode`: prior, visit count, value sum, children
+- [ ] Selection with PUCT: Q + c_{puct} P \frac{\sqrt{\sum N}}{1 + N}
+- [ ] Expansion with the network's priors (legal moves only)
+- [ ] Backpropagation that **flips the sign at every level**
+- [ ] Dirichlet noise at the root; temperature for move selection
+- [ ] `MCTSAgent` implements the `Agent` protocol
+- [ ] Tests: it finds mate in one; it never selects an illegal move; the value signs alternate correctly
+- [ ] `docs/08_mcts.md`
+
+---
+
+
+
+## Phase 9: AlphaZero training pipeline
+
+**File:** `training/trainer.py`
+
+- [ ] Loop: self-play with MCTS → replay buffer → train → checkpoint → evaluate
+- [ ] Loss: -\pi^T \log p + \lambda (z - v)^2 + c\theta^2
+- [ ] AdamW, learning-rate schedule, gradient clipping
+- [ ] A new checkpoint replaces the old one only if it wins its evaluation match
+- [ ] Experiment configs in files (YAML or TOML), saved next to each run's results
+- [ ] `docs/09_alphazero.md`
+
+**Reading:** Silver et al., *A general reinforcement learning algorithm that masters chess, shogi, and Go through self-play* (Science, 2018).
+
+---
+
+
+
+## Phase 10: Optimisation
+
+Profile first, then optimise only what the profiler points at.
+
+- [ ] Profile one self-play game (`cProfile`, `py-spy`)
+- [ ] Batched network inference across games
+- [ ] Parallel self-play workers (`multiprocessing`)
+- [ ] Reuse the search tree between moves
+- [ ] Mixed precision (`torch.autocast`)
+- [ ] `docs/10_optimization.md`
+
+---
+
+
+
+## Phase 11: Evaluation and Elo
+
+**Files:** `evaluation/tournament.py`, `evaluation/elo.py`
+
+- [ ] Tournament runner: both colours, randomised openings, a fixed time or simulation budget
+- [ ] Record wins, draws and losses separately
+- [ ] Elo estimate: E_A = 1 / (1 + 10^{(R_B - R_A)/400})
+- [ ] Opponents: random, material, earlier checkpoints, Stockfish at limited strength
+- [ ] Track Elo per checkpoint over training
+
+
+
+### Milestones
+
+- [ ] Plays complete games without illegal moves
+- [ ] Consistently beats `RandomAgent`
+- [ ] Beats `MaterialAgent`
+- [ ] Beats its own earlier checkpoints
+- [ ] Competitive against limited-strength Stockfish
+- [ ] Around 2000 Elo: the match against your friend
+
+---
+
+
+
+## Target project structure
+
+```
+src/chess_reinforce/
+├── config.py
+├── game.py                  # play_game, GameRecord
+├── environment/
+│   ├── chess_env.py
+│   └── encoding.py
+├── agents/
+│   ├── base.py              # Agent protocol
+│   ├── random_agent.py
+│   ├── material_agent.py
+│   ├── policy_agent.py
+│   └── mcts_agent.py
+├── models/
+├── algorithms/
+├── training/
+└── evaluation/
+tests/
+├── unit/
+└── integration/
+docs/
+scripts/
+```
+
+
+
+## References
+
+- [python-chess documentation](https://python-chess.readthedocs.io/)
+- [OpenAI Spinning Up](https://spinningup.openai.com/)
+- [PyTorch documentation](https://pytorch.org/docs/stable/)
+- [AlphaZero paper (Science, 2018)](https://www.science.org/doi/10.1126/science.aar6404)
+- [DeepMind's AlphaZero blog post](https://deepmind.google/discover/blog/alphazero-shedding-new-light-on-chess-shogi-and-go/)
+- [Acquisition of chess knowledge in AlphaZero (PNAS, 2022)](https://www.pnas.org/doi/10.1073/pnas.2206625119)
+- [OpenSpiel](https://github.com/google-deepmind/open_spiel)
