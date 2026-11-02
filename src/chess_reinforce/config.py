@@ -13,6 +13,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # Training Config env vars
     max_plies: int = Field(default=300, ge=1)
 
 

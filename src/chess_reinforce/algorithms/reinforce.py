@@ -17,9 +17,7 @@ def outcome_for_agent(record: GameRecord, agent_color: chess.Color) -> float:
     return 1.0 if outcome.winner == agent_color else -1.0
 
 
-def compute_returns(
-    num_moves: int, outcome: float, gamma: float = GAMMA
-) -> list[float]:
+def compute_returns(num_moves: int, outcome: float, gamma: float = GAMMA) -> list[float]:
     return [outcome * gamma ** (num_moves - 1 - t) for t in range(num_moves)]
 
 
@@ -38,7 +36,7 @@ def agent_positions(
             actions.append(move_to_index(move, board.turn))
 
         board.push(move)
-    return np.stack(states), np.stack(masks), np.stack(actions, dtype=np.int64)
+    return np.stack(states), np.stack(masks), np.array(actions, dtype=np.int64)
 
 
 def normalize_advantages(returns: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
@@ -57,9 +55,7 @@ def reinforce_loss(
     entropy_coef: float,
 ) -> tuple[torch.Tensor, torch.Tensor]:
 
-    distribution = torch.distributions.Categorical(
-        logits=mask_logits(network(states), masks)
-    )
+    distribution = torch.distributions.Categorical(logits=mask_logits(network(states), masks))
     entropy = distribution.entropy().mean()
     policy_loss = -(distribution.log_prob(actions) * advantages).mean()
 

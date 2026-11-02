@@ -41,17 +41,15 @@ def test_mask_matches_legal_moves():
 
 
 def test_mirrored_moves_share_an_index():
-    assert move_to_index(chess.Move.from_uci("e2e4"), chess.WHITE) == move_to_index(
-        chess.Move.from_uci("e7e5"), chess.BLACK
-    )
+    assert move_to_index(chess.Move.from_uci("e2e4"), chess.WHITE) == move_to_index(chess.Move.from_uci("e7e5"), chess.BLACK)
 
 
 def test_promotions():
     board = chess.Board(PROMOTION_FEN)
     queen = move_to_index(chess.Move.from_uci("e7e8q"), board.turn)
     rook = move_to_index(chess.Move.from_uci("e7e8r"), board.turn)
-    assert queen // 64 < 56      # queen promotion uses a slide type
-    assert rook // 64 >= 64      # underpromotion type
+    assert queen // 64 < 56  # queen promotion uses a slide type
+    assert rook // 64 >= 64  # underpromotion type
     assert index_to_move(queen, board) == chess.Move.from_uci("e7e8q")
 
 

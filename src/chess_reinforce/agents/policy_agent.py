@@ -10,9 +10,7 @@ from chess_reinforce.models.policy_network import PolicyNetwork, mask_logits
 
 
 class PolicyAgent:
-    def __init__(
-        self, network: PolicyNetwork, greedy: bool = False, seed: int | None = None
-    ) -> None:
+    def __init__(self, network: PolicyNetwork, greedy: bool = False, seed: int | None = None) -> None:
         self._network = network
         self._greedy = greedy
         self._device = next(network.parameters()).device
@@ -32,8 +30,6 @@ class PolicyAgent:
 
             else:
                 probs = torch.softmax(logits, dim=1)
-                index = torch.multinomial(
-                    probs, num_samples=1, generator=self._generator
-                )
+                index = torch.multinomial(probs, num_samples=1, generator=self._generator)
 
         return index_to_move(int(index.item()), board)

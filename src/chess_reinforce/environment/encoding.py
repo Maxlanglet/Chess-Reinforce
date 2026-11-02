@@ -1,6 +1,5 @@
 import chess
 import numpy as np
-from loguru import logger
 
 NUM_PIECE_TYPES = 6
 NUM_PIECE_PLANES = 12  # 6 piece types × 2 sides
@@ -49,9 +48,7 @@ NUM_ACTIONS = NUM_MOVE_TYPES * 64  # 4672
 # HalfMove scale
 HALFMOVE_SCALE = 100.0  # the fifty move rule triggers at 100 half moves
 
-MoveKey = tuple[
-    chess.Square, chess.Square, chess.PieceType | None
-]  # (from, to, promotion)
+MoveKey = tuple[chess.Square, chess.Square, chess.PieceType | None]  # (from, to, promotion)
 
 
 def _build_tables() -> tuple[dict[MoveKey, int], list[MoveKey | None]]:
@@ -79,9 +76,7 @@ def _build_tables() -> tuple[dict[MoveKey, int], list[MoveKey | None]]:
 
         # Knight index
         for knight_index, (delta_rank, delta_file) in enumerate(KNIGHT_OFFSETS):
-            move_type = (
-                56 + knight_index
-            )  # 56 because of the possible moves on a board for normal pieces, this is the offset of the index #  noqa: E501
+            move_type = 56 + knight_index  # 56 because of the possible moves on a board for normal pieces, this is the offset of the index #  noqa: E501
             to_rank = rank + delta_rank
             to_file = file + delta_file
             _register(
@@ -98,9 +93,7 @@ def _build_tables() -> tuple[dict[MoveKey, int], list[MoveKey | None]]:
         if rank == 6:
             for pawn_direction_index, delta_file in enumerate((-1, 0, 1)):
                 for piece_index, piece in enumerate(UNDERPROMOTIONS):
-                    move_type = (
-                        64 + pawn_direction_index * 3 + piece_index
-                    )  # 3 possible directions of promotion for pawns
+                    move_type = 64 + pawn_direction_index * 3 + piece_index  # 3 possible directions of promotion for pawns
                     to_file = file + delta_file
                     to_rank = LAST_RANK  # Always promotes on the 8th rank
                     _register(
@@ -144,28 +137,20 @@ def encode_board(board: chess.Board) -> np.ndarray:
     is_white_to_move = board.turn == chess.WHITE
 
     if not is_white_to_move:
-        board = (
-            board.mirror()
-        )  # no move stack present here, swaps colors and flips board
+        board = board.mirror()  # no move stack present here, swaps colors and flips board
 
     # Pieces planes
     planes = np.zeros((NUM_PLANES, 8, 8), dtype=np.float32)
     for piece in chess.PIECE_TYPES:
         for color in chess.COLORS:
             for square in board.pieces(piece, color):
-                _set_square(
-                    planes[_piece_plane(piece, mine=color == chess.WHITE)], square
-                )
+                _set_square(planes[_piece_plane(piece, mine=color == chess.WHITE)], square)
 
     # Castling plane
     planes[MY_KINGSIDE_PLANE] = float(board.has_kingside_castling_rights(chess.WHITE))
-    planes[THEIR_KINGSIDE_PLANE] = float(
-        board.has_kingside_castling_rights(chess.BLACK)
-    )
+    planes[THEIR_KINGSIDE_PLANE] = float(board.has_kingside_castling_rights(chess.BLACK))
     planes[MY_QUEENSIDE_PLANE] = float(board.has_queenside_castling_rights(chess.WHITE))
-    planes[THEIR_QUEENSIDE_PLANE] = float(
-        board.has_queenside_castling_rights(chess.BLACK)
-    )
+    planes[THEIR_QUEENSIDE_PLANE] = float(board.has_queenside_castling_rights(chess.BLACK))
 
     # En passant
     if board.has_legal_en_passant():
@@ -175,8 +160,6 @@ def encode_board(board: chess.Board) -> np.ndarray:
     planes[HALFMOVE_PLANE] = board.halfmove_clock / HALFMOVE_SCALE
     planes[REPETITION_PLANE] = float(repeated)
     planes[COLOUR_PLANE] = float(is_white_to_move)
-
-    logger.info(planes)
 
     return planes
 
@@ -201,11 +184,7 @@ def index_to_move(index: int, board: chess.Board) -> chess.Move:
     is_black = board.turn == chess.BLACK
     original_from = chess.square_mirror(from_square) if is_black else from_square
 
-    if (
-        promotion is None
-        and chess.square_rank(to_square) == LAST_RANK
-        and board.piece_type_at(original_from) == chess.PAWN
-    ):
+    if promotion is None and chess.square_rank(to_square) == LAST_RANK and board.piece_type_at(original_from) == chess.PAWN:
         promotion = chess.QUEEN
 
     move = chess.Move(from_square, to_square, promotion)

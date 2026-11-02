@@ -37,9 +37,7 @@ class PolicyNetwork(nn.Module):
 
     def forward(self, planes: torch.Tensor) -> torch.Tensor:
         if len(planes.size()) != 4:
-            raise WrongDimensionError(
-                f"Wrong input dimensions, expect 4 got {len(planes.size())}"
-            )
+            raise WrongDimensionError(f"Wrong input dimensions, expect 4 got {len(planes.size())}")
         x = self.body(planes)
         x = self.policy_head(x)
         return x

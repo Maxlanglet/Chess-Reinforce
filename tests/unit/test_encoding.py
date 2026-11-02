@@ -22,6 +22,7 @@ BLACK_EP = "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1"
 
 # --- Board encoding ---------------------------------------------------------
 
+
 def test_shape_and_dtype():
     planes = encode_board(chess.Board())
     assert planes.shape == (NUM_PLANES, 8, 8)
@@ -103,6 +104,7 @@ def test_no_en_passant_plane_when_capture_impossible():
 
 # --- Move tables ------------------------------------------------------------
 
+
 def test_action_space_size():
     assert NUM_ACTIONS == 4672
     assert len(_INDEX_TO_KEY) == NUM_ACTIONS
@@ -121,9 +123,9 @@ def test_tables_are_inverse():
 @pytest.mark.parametrize(
     ("key", "index"),
     [
-        ((chess.E2, chess.E4, None), 76),            # slide: north by 2
-        ((chess.G1, chess.F3, None), 4038),          # knight: offset (2, -1)
-        ((chess.E7, chess.E8, chess.ROOK), 4468),    # underpromotion: straight, rook
+        ((chess.E2, chess.E4, None), 76),  # slide: north by 2
+        ((chess.G1, chess.F3, None), 4038),  # knight: offset (2, -1)
+        ((chess.E7, chess.E8, chess.ROOK), 4468),  # underpromotion: straight, rook
         ((chess.E7, chess.E8, chess.KNIGHT), 4340),  # underpromotion: straight, knight
     ],
 )

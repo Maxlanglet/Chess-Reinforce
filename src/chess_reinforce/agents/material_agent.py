@@ -15,10 +15,7 @@ PIECE_VALUES = {
 
 
 def material_balance(board: chess.Board, color: chess.Color) -> int:
-    return sum(
-        value * (len(board.pieces(piece, color)) - len(board.pieces(piece, not color)))
-        for piece, value in PIECE_VALUES.items()
-    )
+    return sum(value * (len(board.pieces(piece, color)) - len(board.pieces(piece, not color))) for piece, value in PIECE_VALUES.items())
 
 
 class MaterialAgent:
@@ -37,9 +34,7 @@ class MaterialAgent:
 
         best = max(scores.values())
 
-        return self._rng.choice(
-            [move for move, score in scores.items() if score == best]
-        )
+        return self._rng.choice([move for move, score in scores.items() if score == best])
 
     def _search(self, board: chess.Board, depth: int = MAX_DEPTH) -> int:
         if board.is_checkmate():

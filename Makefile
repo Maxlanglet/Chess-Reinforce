@@ -1,2 +1,26 @@
+.PHONY: test lint format train train-smoke tensorboard
+
+RUNS_DIR ?= runs
+ARGS ?=
+
 test:
 	uv run pytest -q
+
+lint:
+	uv run ruff check src tests scripts
+	uv run ruff format --check src tests scripts
+
+format:
+	uv run ruff check --fix src tests scripts
+	uv run ruff format src tests scripts
+
+train:
+	uv run python scripts/train_reinforce.py --output-dir $(RUNS_DIR)/reinforce $(ARGS)
+
+train-smoke:
+	uv run python scripts/train_reinforce.py --output-dir $(RUNS_DIR)/smoke \
+		--iterations 3 --games-per-iteration 4 --max-plies 40 \
+		--eval-every 1 --eval-pairs 1 --checkpoint-every 2
+
+tensorboard:
+	uv run tensorboard --logdir $(RUNS_DIR) --port 6006

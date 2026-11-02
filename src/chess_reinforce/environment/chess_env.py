@@ -77,9 +77,7 @@ class ChessEnvironment:
             raise GameOverError("Cannot play a move: the game is over. Call reset().")
 
         if not self._board.is_legal(action):
-            raise IllegalMoveError(
-                f"Illegal move {action.uci()} in position {self._board.fen()}"
-            )
+            raise IllegalMoveError(f"Illegal move {action.uci()} in position {self._board.fen()}")
 
         mover = self._board.turn
         self._board.push(action)

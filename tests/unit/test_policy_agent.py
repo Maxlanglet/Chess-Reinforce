@@ -10,8 +10,8 @@ from chess_reinforce.models.policy_network import PolicyNetwork
 
 POSITIONS = [
     chess.STARTING_FEN,
-    "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",   # en passant available
-    "7k/8/8/8/8/8/4p3/K7 b - - 0 1",       # black promotion
+    "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",  # en passant available
+    "7k/8/8/8/8/8/4p3/K7 b - - 0 1",  # black promotion
 ]
 
 

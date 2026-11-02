@@ -52,9 +52,7 @@ def agent_name(agent: Agent) -> str:
     return type(agent).__name__
 
 
-def play_match(
-    agent: Agent, opponent: Agent, num_pairs: int, max_plies: int
-) -> tuple[MatchResult, list[PlayedGame]]:
+def play_match(agent: Agent, opponent: Agent, num_pairs: int, max_plies: int) -> tuple[MatchResult, list[PlayedGame]]:
     result = MatchResult(agent=agent_name(agent), opponent=agent_name(opponent))
     games: list[PlayedGame] = []
     for _ in range(num_pairs):

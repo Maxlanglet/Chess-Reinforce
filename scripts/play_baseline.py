@@ -42,9 +42,7 @@ def to_pgn(game: PlayedGame) -> chess.pgn.Game:
     return pgn
 
 
-def save_results(
-    output_dir: Path, summary: dict[str, Any], games: list[PlayedGame], save_pgn: bool
-) -> Path:
+def save_results(output_dir: Path, summary: dict[str, Any], games: list[PlayedGame], save_pgn: bool) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = datetime.now().strftime("%Y%m%d-%H%M%S")
     summary_path = output_dir / f"{stem}.json"
@@ -75,8 +73,14 @@ def main() -> None:
     path = save_results(args.output, summary, games, args.save_pgn)
     logger.info(
         "{} vs {}: +{} ={} -{} (unfinished {}), score {:.1%}. Saved to {}",
-        result.agent, result.opponent, result.wins, result.draws,
-        result.losses, result.unfinished, result.score, path,
+        result.agent,
+        result.opponent,
+        result.wins,
+        result.draws,
+        result.losses,
+        result.unfinished,
+        result.score,
+        path,
     )
 
 
