@@ -1,38 +1,22 @@
 import time
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
-import chess
-import numpy as np
 import torch
 from loguru import logger
-from torch.utils.tensorboard import SummaryWriter
 
-from chess_reinforce.agents.policy_agent import PolicyAgent
-from chess_reinforce.agents.random_agent import RandomAgent
-from chess_reinforce.algorithms.reinforce import (
-    agent_positions,
-    compute_returns,
-    normalize_advantages,
-    outcome_for_agent,
-    reinforce_loss,
+from chess_reinforce.algorithms.reinforce import compute_returns, normalize_advantages, reinforce_loss
+from chess_reinforce.training.rollout import Rollout, collect_games
+from chess_reinforce.training.session import (
+    TrainingSession,
+    create_session,
+    evaluate,
+    log_metrics,
+    save_checkpoint,
 )
-from chess_reinforce.evaluation.match import play_match
-from chess_reinforce.game import play_game
-from chess_reinforce.models.policy_network import PolicyNetwork
 from chess_reinforce.training.training_config import TrainConfig
 
-EVAL_SEED_OFFSET = 1_000_000  # keeps evaluation seeds separate from training seeds
-
-
-@dataclass
-class TrainingSession:
-    run_dir: Path
-    device: torch.device
-    network: PolicyNetwork
-    optimizer: torch.optim.Optimizer
-    writer: SummaryWriter
+MODEL_NAME = "policy"
 
 
 @dataclass(frozen=True)
@@ -47,8 +31,8 @@ class IterationStats:
     loss: float | None
     entropy: float | None
     grad_norm: float | None
-    learn_seconds: float | None
-    play_seconds: float | None
+    learn_seconds: float
+    play_seconds: float
 
     def as_metrics(self) -> dict[str, float]:
         metrics = {
@@ -72,94 +56,34 @@ class IterationStats:
         return metrics
 
 
-def save_checkpoint(session: TrainingSession, iteration: int) -> Path:
-    path = session.run_dir / f"checkpoint_{iteration:04d}.pt"
-    torch.save(
-        {
-            "iteration": iteration,
-            "network": session.network.state_dict(),
-            "optimizer": session.optimizer.state_dict(),
-        },
-        path,
-    )
-    return path
-
-
 def setup(config: TrainConfig) -> TrainingSession:
 
-    run_dir = config.output_dir / datetime.now().strftime("%Y%m%d-%H%M%S")
-    run_dir.mkdir(parents=True)
+    return create_session(config, MODEL_NAME)
 
-    torch.manual_seed(config.seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    network = PolicyNetwork(channels=config.channels, num_layers=config.num_layers).to(device)
-    optimizer = torch.optim.Adam(network.parameters(), lr=config.learning_rate)
-    writer = SummaryWriter(log_dir=run_dir)
-    writer.add_text("config", f"```json\n{config.model_dump_json(indent=2)}\n```")
 
-    (run_dir / "config.json").write_text(config.model_dump_json(indent=2))
+def reinforce_returns(rollout: Rollout, gamma: float) -> torch.Tensor:
+    returns = [value for z, length in zip(rollout.outcomes, rollout.lengths, strict=True) for value in compute_returns(length, z, gamma)]
 
-    return TrainingSession(
-        run_dir,
-        device,
-        network,
-        optimizer,
-        writer,
-    )
+    return torch.tensor(returns, dtype=torch.float32, device=rollout.states.device)
 
 
 def run_iteration(iteration: int, session: TrainingSession, config: TrainConfig) -> IterationStats:
-    all_states, all_masks, all_actions, all_returns = [], [], [], []
-    wins = draws = losses = unfinished = total_plies = 0
 
     start = time.perf_counter()
 
-    for game_number in range(config.games_per_iteration):
-        agent_color = chess.WHITE if game_number % 2 == 0 else chess.BLACK
-
-        seed = iteration * config.games_per_iteration + game_number  # unique and reproducable
-        agent = PolicyAgent(network=session.network, greedy=False, seed=seed)
-        opponent = RandomAgent(seed)
-        white, black = (agent, opponent) if agent_color == chess.WHITE else (opponent, agent)
-        record = play_game(white, black, max_plies=config.max_plies)
-
-        # Turning the game into data
-        z = outcome_for_agent(record, agent_color)
-        if record.truncated:
-            unfinished += 1
-        elif z > 0:
-            wins += 1
-        elif z < 0:
-            losses += 1
-        else:
-            draws += 1
-
-        total_plies += record.num_plies
-
-        states, masks, actions = agent_positions(record, agent_color)
-        all_returns.extend(compute_returns(len(actions), z, config.gamma))
-        all_states.append(states)
-        all_masks.append(masks)
-        all_actions.append(actions)
+    rollout = collect_games(session.network, iteration=iteration, config=config, device=session.device)
 
     play_seconds = time.perf_counter() - start
 
-    # Stacking into a batch on the device
-    device = session.device
-    batch_states = torch.from_numpy(np.concatenate(all_states)).to(device)
-    batch_masks = torch.from_numpy(np.concatenate(all_masks)).to(device)
-    batch_actions = torch.from_numpy(np.concatenate(all_actions)).to(device)
-    batch_returns = torch.tensor(all_returns, dtype=torch.float32, device=device)
-
-    advantages = normalize_advantages(batch_returns)
+    advantages = normalize_advantages(reinforce_returns(rollout, config.gamma))
     skipped = bool(advantages.abs().max() == 0)
     loss_value = entropy_value = grad_norm = None
     if not skipped:
         loss, entropy = reinforce_loss(
             session.network,
-            batch_states,
-            batch_masks,
-            batch_actions,
+            rollout.states,
+            rollout.masks,
+            rollout.actions,
             advantages,
             config.entropy_coef,
         )
@@ -173,12 +97,12 @@ def run_iteration(iteration: int, session: TrainingSession, config: TrainConfig)
     learn_seconds = time.perf_counter() - start - play_seconds
 
     return IterationStats(
-        wins=wins,
-        draws=draws,
-        losses=losses,
-        unfinished=unfinished,
-        mean_game_length=total_plies / config.games_per_iteration,
-        num_positions=len(all_returns),
+        wins=rollout.wins,
+        draws=rollout.draws,
+        losses=rollout.losses,
+        unfinished=rollout.unfinished,
+        mean_game_length=rollout.total_plies / config.games_per_iteration,
+        num_positions=rollout.num_positions,
         skipped=skipped,
         loss=loss_value,
         entropy=entropy_value,
@@ -188,33 +112,15 @@ def run_iteration(iteration: int, session: TrainingSession, config: TrainConfig)
     )
 
 
-def log_metrics(writer: SummaryWriter, metrics: dict[str, float], step: int) -> None:
-    for name, value in metrics.items():
-        writer.add_scalar(name, value, step)
-
-
-def evaluate(iteration: int, session: TrainingSession, config: TrainConfig) -> dict[str, float]:
-
-    seed = EVAL_SEED_OFFSET + iteration
-    agent = PolicyAgent(session.network, greedy=True, seed=seed)
-    result, _ = play_match(agent, RandomAgent(seed), config.eval_pairs, config.max_plies)
-
-    return {
-        "eval/score": result.score,
-        "eval/wins": float(result.wins),
-        "eval/draws": float(result.draws),
-        "eval/losses": float(result.losses),
-        "eval/unfinished": float(result.unfinished),
-    }
-
-
 def train(config: TrainConfig) -> Path:
     session = setup(config)
     iteration = 0
+    iterations_done = 0
     try:
         training_start = time.perf_counter()
         for iteration in range(config.iterations):
             stats = run_iteration(iteration, session, config)
+            iterations_done = iteration + 1
             log_metrics(session.writer, stats.as_metrics(), iteration)
 
             if iteration % config.log_every == 0:
@@ -233,7 +139,7 @@ def train(config: TrainConfig) -> Path:
                     remaining / 60,
                 )
 
-            if iteration % config.eval_every == 0:
+            if iterations_done % config.eval_every == 0:
                 metrics = evaluate(iteration, session, config)
                 log_metrics(session.writer, metrics, iteration)
                 logger.info(
@@ -246,12 +152,12 @@ def train(config: TrainConfig) -> Path:
                     metrics["eval/unfinished"],
                 )
 
-            if (iteration + 1) % config.checkpoint_every == 0:
-                save_checkpoint(session, iteration)
+            if iterations_done % config.checkpoint_every == 0:
+                save_checkpoint(session, iterations_done)
 
         final = evaluate(config.iterations, session, config)
         log_metrics(session.writer, final, config.iterations)
     finally:
-        save_checkpoint(session, iteration)
+        save_checkpoint(session, iterations_done)
         session.writer.close()
     return session.run_dir

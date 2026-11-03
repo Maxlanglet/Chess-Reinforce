@@ -1,4 +1,4 @@
-.PHONY: test lint format train train-smoke tensorboard
+.PHONY: test lint format train train-smoke tensorboard, train-ppo, play
 
 RUNS_DIR ?= runs
 ARGS ?=
@@ -24,3 +24,9 @@ train-smoke:
 
 tensorboard:
 	uv run tensorboard --logdir $(RUNS_DIR) --port 6006
+
+play:
+	uv run python scripts/play_baseline.py $(ARGS)
+
+train-ppo:
+	uv run python scripts/train_ppo.py --output-dir $(RUNS_DIR)/ppo $(ARGS)

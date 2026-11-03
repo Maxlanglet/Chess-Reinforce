@@ -27,3 +27,15 @@ class TrainConfig(BaseModel):
 
     seed: int = 0
     output_dir: Path = Path("runs/reinforce")
+
+
+class PPOConfig(TrainConfig):
+    learning_rate: float = Field(default=3e-4, gt=0, le=1)
+    entropy_coef: float = Field(default=0.001, ge=0)
+    gae_lambda: float = Field(default=0.95, ge=0, le=1)
+    clip_epsilon: float = Field(default=0.2, gt=0, lt=1)
+    ppo_epochs: int = Field(default=4, ge=1)
+    minibatch_size: int = Field(default=256, ge=2)
+    value_coef: float = Field(default=0.5, ge=0)
+    target_kl: float = Field(default=0.03, gt=0)
+    output_dir: Path = Path("runs/ppo")

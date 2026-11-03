@@ -6,11 +6,14 @@ from chess_reinforce.environment.encoding import (
     index_to_move,
     legal_mask,
 )
+from chess_reinforce.models.actor_critic import ActorCriticNetwork
 from chess_reinforce.models.policy_network import PolicyNetwork, mask_logits
+
+type PolicyModel = PolicyNetwork | ActorCriticNetwork
 
 
 class PolicyAgent:
-    def __init__(self, network: PolicyNetwork, greedy: bool = False, seed: int | None = None) -> None:
+    def __init__(self, network: PolicyModel, greedy: bool = False, seed: int | None = None) -> None:
         self._network = network
         self._greedy = greedy
         self._device = next(network.parameters()).device
@@ -23,7 +26,7 @@ class PolicyAgent:
         mask = torch.from_numpy(legal_mask(board)).unsqueeze(0).to(self._device)
 
         with torch.no_grad():
-            logits = mask_logits(self._network(planes), mask)
+            logits = mask_logits(self._network.policy_logits(planes), mask)
 
             if self._greedy:
                 index = logits.argmax(dim=1)

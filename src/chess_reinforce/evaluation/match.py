@@ -6,8 +6,8 @@ from chess_reinforce.game import GameRecord, play_game
 
 @dataclass(frozen=True)
 class PlayedGame:
-    white: Agent
-    black: Agent
+    white: str
+    black: str
     record: GameRecord
 
 
@@ -36,7 +36,7 @@ class MatchResult:
             case "1/2-1/2":
                 self.draws += 1
             case "*":
-                self.draws += 1
+                self.unfinished += 1
 
             case "1-0" | "0-1":
                 agent_won = (record.result == "1-0") == agent_is_white
@@ -52,14 +52,23 @@ def agent_name(agent: Agent) -> str:
     return type(agent).__name__
 
 
-def play_match(agent: Agent, opponent: Agent, num_pairs: int, max_plies: int) -> tuple[MatchResult, list[PlayedGame]]:
-    result = MatchResult(agent=agent_name(agent), opponent=agent_name(opponent))
+def play_match(
+    agent: Agent,
+    opponent: Agent,
+    num_pairs: int,
+    max_plies: int,
+    agent_label: str | None = None,
+    opponent_label: str | None = None,
+) -> tuple[MatchResult, list[PlayedGame]]:
+    agent_label = agent_label or agent_name(agent)
+    opponent_label = opponent_label or agent_name(opponent)
+    result = MatchResult(agent=agent_label, opponent=opponent_label)
     games: list[PlayedGame] = []
     for _ in range(num_pairs):
         for agent_is_white in (True, False):
             white, black = (agent, opponent) if agent_is_white else (opponent, agent)
+            white_label, black_label = (agent_label, opponent_label) if agent_is_white else (opponent_label, agent_label)
             record = play_game(white, black, max_plies=max_plies)
             result.add(record, agent_is_white)
-            games.append(PlayedGame(agent_name(white), agent_name(black), record))
-
+            games.append(PlayedGame(white_label, black_label, record))
     return result, games

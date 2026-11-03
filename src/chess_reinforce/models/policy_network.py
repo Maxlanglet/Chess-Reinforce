@@ -1,7 +1,8 @@
 import torch
 from torch import nn
 
-from chess_reinforce.environment.encoding import NUM_MOVE_TYPES, NUM_PLANES
+from chess_reinforce.environment.encoding import NUM_MOVE_TYPES
+from chess_reinforce.models.blocks import conv_layers
 
 
 class PolicyNetworkError(Exception):
@@ -19,17 +20,8 @@ class PolicyNetwork(nn.Module):
         super().__init__()
         if num_layers < 1:
             raise PolicyNetworkError(f"Expected at least one layer, got {num_layers}")
-        layers: list[nn.Module] = [
-            nn.Conv2d(NUM_PLANES, channels, kernel_size=3, padding=1),
-            nn.ReLU(),
-        ]
-        for _ in range(num_layers - 1):
-            layers += [
-                nn.Conv2d(channels, channels, kernel_size=3, padding=1),
-                nn.ReLU(),
-            ]
 
-        self.body = nn.Sequential(*layers)
+        self.body = conv_layers(channels, num_layers)
         self.policy_head = nn.Sequential(
             nn.Conv2d(channels, NUM_MOVE_TYPES, kernel_size=1),
             nn.Flatten(),
@@ -41,6 +33,9 @@ class PolicyNetwork(nn.Module):
         x = self.body(planes)
         x = self.policy_head(x)
         return x
+
+    def policy_logits(self, planes: torch.Tensor) -> torch.Tensor:
+        return self(planes)
 
 
 def mask_logits(logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:

@@ -1,0 +1,43 @@
+"""Build agents from short text specs, e.g. "material:3" or "policy:run/checkpoint_0499.pt"."""
+
+from pathlib import Path
+
+import torch
+
+from chess_reinforce.agents.base import Agent
+from chess_reinforce.agents.material_agent import MaterialAgent
+from chess_reinforce.agents.policy_agent import PolicyAgent, PolicyModel
+from chess_reinforce.agents.random_agent import RandomAgent
+from chess_reinforce.models.registry import MODEL_CLASSES
+from chess_reinforce.training.training_config import TrainConfig
+
+AGENT_SPEC_HELP = "random | material[:depth] | policy:<checkpoint.pt> | policy-sample:<checkpoint.pt>"
+
+
+def load_policy_network(checkpoint: Path, device: torch.device) -> PolicyModel:
+    """Rebuild the network from the run's config.json and load the checkpoint weights.
+    Checkpoints saved before the "model" key existed are REINFORCE policy networks.
+    """
+    config = TrainConfig.model_validate_json((checkpoint.parent / "config.json").read_text())
+    state = torch.load(checkpoint, map_location=device, weights_only=True)
+    network_class = MODEL_CLASSES[state.get("model", "policy")]
+    network = network_class(channels=config.channels, num_layers=config.num_layers)
+    network.load_state_dict(state["network"])
+    return network.to(device).eval()
+
+
+def build_agent(spec: str, seed: int, device: torch.device) -> Agent:
+    kind, _, argument = spec.partition(":")
+    match kind:
+        case "random":
+            return RandomAgent(seed)
+        case "material":
+            depth = int(argument) if argument else 2
+            return MaterialAgent(max_depth=depth, seed=seed)
+        case "policy" | "policy-sample":
+            if not argument:
+                raise ValueError(f"{kind} needs a checkpoint path: {kind}:<file.pt>")
+            network = load_policy_network(Path(argument), device)
+            return PolicyAgent(network, greedy=kind == "policy", seed=seed)
+        case _:
+            raise ValueError(f"Unknown agent spec {spec!r}. Expected {AGENT_SPEC_HELP}")

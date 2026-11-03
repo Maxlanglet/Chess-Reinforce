@@ -145,13 +145,13 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [x] Add `torch` with CUDA (use the selector on pytorch.org); check `torch.cuda.is_available()`
 - [x] Small CNN: input planes → a few conv layers → 4672 logits
 - [x] Mask illegal moves by setting their logits to `-inf` before the softmax
-- [ ] `PolicyAgent` implements the `Agent` protocol (sample during training, argmax during evaluation)
-- [ ] Collect trajectories against `RandomAgent`; compute returns G_t with the correct sign per player
-- [ ] Loss -\sum_t \log \pi_\theta(a_t \mid s_t) G_t, then add a baseline to reduce variance
-- [ ] Entropy bonus to keep exploring
-- [ ] TensorBoard logging: loss, win rate against random, average game length
-- [ ] **Success:** clearly beats `RandomAgent`
-- [ ] `docs/04_policy_gradient.md`
+- [x] `PolicyAgent` implements the `Agent` protocol (sample during training, argmax during evaluation)
+- [x] Collect trajectories against `RandomAgent`; compute returns G_t with the correct sign per player
+- [x] Loss -\sum_t \log \pi_\theta(a_t \mid s_t) G_t, then add a baseline to reduce variance
+- [x] Entropy bonus to keep exploring
+- [x] TensorBoard logging: loss, win rate against random, average game length
+- [x] **Success:** clearly beats `RandomAgent`
+- [x] `docs/04_policy_gradient.md`
 
 **Reading:** Spinning Up, "Intro to Policy Optimization" and "Vanilla Policy Gradient".
 

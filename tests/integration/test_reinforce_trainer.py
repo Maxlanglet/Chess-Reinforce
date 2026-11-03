@@ -21,7 +21,7 @@ def test_train_writes_config_checkpoints_and_logs(tmp_path):
     run_dir = train(small_config(tmp_path))
     names = {path.name for path in run_dir.iterdir()}
     assert "config.json" in names
-    assert {"checkpoint_0001.pt", "checkpoint_0002.pt"} <= names
+    assert {"checkpoint_0002.pt", "checkpoint_0003.pt"} <= names
     assert any(name.startswith("events.out.tfevents") for name in names)
 
 
