@@ -60,7 +60,7 @@ def log_metrics(writer: SummaryWriter, metrics: dict[str, float], step: int) -> 
         writer.add_scalar(name, value, step)
 
 
-def evaluate(iteration: int, session: TrainingSession, config: TrainConfig) -> dict[str, float]:
+def evaluate(iteration: int, session: TrainingSession, config: TrainConfig, step: int) -> dict[str, float]:
 
     seed = EVAL_SEED_OFFSET + iteration
     agent = PolicyAgent(session.network, greedy=True, seed=seed)
@@ -68,7 +68,7 @@ def evaluate(iteration: int, session: TrainingSession, config: TrainConfig) -> d
 
     # log the weights for layers weights histogram
     for name, parameter in session.network.named_parameters():
-        session.writer.add_histogram(f"weights/{name}", parameter, iteration)
+        session.writer.add_histogram(f"weights/{name}", parameter, step)
 
     return {
         "eval/score": result.score,

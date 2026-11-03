@@ -163,9 +163,9 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 **Files:** `models/actor_critic.py`, `algorithms/ppo.py`
 
-- [ ] Shared trunk with a policy head and a value head (tanh output)
-- [ ] A2C: advantage A = G_t - V(s_t)
-- [ ] PPO clipped objective and Generalized Advantage Estimation (GAE)
+- [x] Shared trunk with a policy head and a value head (tanh output)
+- [x] A2C: advantage A = G_t - V(s_t)
+- [x] PPO clipped objective and Generalized Advantage Estimation (GAE)
 - [ ] Compare against REINFORCE: win rate per training game
 - [ ] `docs/05_actor_critic.md`
 

@@ -114,18 +114,17 @@ def run_iteration(iteration: int, session: TrainingSession, config: TrainConfig)
 
 def train(config: TrainConfig) -> Path:
     session = setup(config)
-    iteration = 0
     iterations_done = 0
     try:
         training_start = time.perf_counter()
         for iteration in range(config.iterations):
             stats = run_iteration(iteration, session, config)
             iterations_done = iteration + 1
-            log_metrics(session.writer, stats.as_metrics(), iteration)
-
+            games_played = iterations_done * config.games_per_iteration
+            log_metrics(session.writer, stats.as_metrics(), games_played)
             if iteration % config.log_every == 0:
                 elapsed = time.perf_counter() - training_start
-                remaining = elapsed / (iteration + 1) * (config.iterations - iteration - 1)
+                remaining = elapsed / iterations_done * (config.iterations - iterations_done)
                 logger.info(
                     "iter {:>4}/{} | W/D/L/T {}/{}/{}/{} | len {:>5.1f} | {} | eta {:.0f} min",
                     iteration,
@@ -138,10 +137,9 @@ def train(config: TrainConfig) -> Path:
                     "skipped" if stats.skipped else f"loss {stats.loss:+.3f} ent {stats.entropy:.2f}",
                     remaining / 60,
                 )
-
-            if iterations_done % config.eval_every == 0:
-                metrics = evaluate(iteration, session, config)
-                log_metrics(session.writer, metrics, iteration)
+            if iteration % config.eval_every == 0:
+                metrics = evaluate(iteration, session, config, step=games_played)
+                log_metrics(session.writer, metrics, games_played)
                 logger.info(
                     "eval @ {} | score {:.1%} | W/D/L/T {:.0f}/{:.0f}/{:.0f}/{:.0f}",
                     iteration,
@@ -151,12 +149,12 @@ def train(config: TrainConfig) -> Path:
                     metrics["eval/losses"],
                     metrics["eval/unfinished"],
                 )
-
             if iterations_done % config.checkpoint_every == 0:
                 save_checkpoint(session, iterations_done)
-
-        final = evaluate(config.iterations, session, config)
-        log_metrics(session.writer, final, config.iterations)
+        final_step = config.iterations * config.games_per_iteration
+        final = evaluate(config.iterations, session, config, step=final_step)
+        log_metrics(session.writer, final, final_step)
+        logger.info("final eval | score {:.1%}", final["eval/score"])
     finally:
         save_checkpoint(session, iterations_done)
         session.writer.close()
