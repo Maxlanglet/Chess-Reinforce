@@ -40,6 +40,8 @@ def compute_gae(rewards: list[float], values: list[float], gamma: float, gae_lam
 
 def explained_variance(values: torch.Tensor, returns: torch.Tensor) -> float:
     """1 = the critic predicts returns perfectly, 0 = no better than predicting the mean."""
+    if returns.numel() < 2:
+        return 0.0
     variance = returns.var()
     if variance == 0:
         return 0.0

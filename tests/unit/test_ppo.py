@@ -4,7 +4,7 @@ import pytest
 import torch
 from torch.distributions import Categorical
 
-from chess_reinforce.algorithms.ppo import compute_gae, ppo_loss
+from chess_reinforce.algorithms.ppo import compute_gae, explained_variance, ppo_loss
 from chess_reinforce.environment.encoding import encode_board, legal_mask, move_to_index
 from chess_reinforce.models.actor_critic import ActorCriticNetwork
 from chess_reinforce.models.policy_network import mask_logits
@@ -111,6 +111,9 @@ def test_value_loss_fits_returns(network: ActorCriticNetwork, batch: Batch) -> N
         optimizer.step()
         history.append(diagnostics["value_loss"])
     assert history[-1] < history[0] / 10
+
+def test_explained_variance_handles_single_position() -> None:
+    assert explained_variance(torch.tensor([0.3]), torch.tensor([1.0])) == 0.0
 
 
 def test_diagnostics_are_plain_floats(network: ActorCriticNetwork, batch: Batch) -> None:
