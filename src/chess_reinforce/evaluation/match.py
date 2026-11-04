@@ -1,5 +1,5 @@
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import chess
 
@@ -22,6 +22,7 @@ class MatchResult:
     draws: int = 0
     losses: int = 0
     unfinished: int = 0
+    terminations: dict[str, int] = field(default_factory=dict)  # a Counter would be mangled by dataclasses.asdict
 
     @property
     def games(self) -> int:
@@ -35,6 +36,8 @@ class MatchResult:
         return (self.wins + 0.5 * (self.draws + self.unfinished)) / self.games
 
     def add(self, record: GameRecord, agent_is_white: bool) -> None:
+        reason = record.outcome.termination.name.lower() if record.outcome else "max_plies"
+        self.terminations[reason] = self.terminations.get(reason, 0) + 1
         match record.result:
             case "1/2-1/2":
                 self.draws += 1

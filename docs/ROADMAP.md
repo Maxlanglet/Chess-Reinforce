@@ -180,13 +180,23 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 **Files:** `training/self_play.py`, `training/replay_buffer.py`
 
-- [ ] Both sides use the current model
-- [ ] Store `(state, policy_target, value_target)` with z_t from the perspective of the side to move
-- [ ] Test: in a won game, positions where the winner was to move get +1, the others −1
-- [ ] Bounded replay buffer with random sampling
-- [ ] Opponent pool of earlier checkpoints
-- [ ] Save games as PGN for inspection
+- [x] Both sides use the current model
+- [x] Store `(state, policy_target, value_target)` with z_t from the perspective of the side to move
+- [x] Test: in a won game, positions where the winner was to move get +1, the others −1
+- [x] Bounded replay buffer with random sampling
+- [x] Opponent pool of earlier checkpoints
+- [x] Save games as PGN for inspection
+- [ ] Log why games end (`outcome.termination`: checkmate, stalemate, fifty moves, repetition, max plies)
 - [ ] `docs/07_self_play.md`
+
+**Known issue: drift toward draws** (run `runs/self_play/20261104-205032`, warm-started from PPO `checkpoint_0500`):
+
+- The score against the reference checkpoint rises (50% → about 80%), so the model is learning.
+- But training draws rise (11 → 21 of 32 games), games get longer (113 → 172 plies), and the score against random falls (96% → about 80%). Every lost point is a draw; there are no losses.
+- Likely cause: self-play rewards "don't lose" as much as "win" (z = 0 for a draw), so the model stops converting won positions (stalemate, fifty-move rule, repetition). The critic's loss falls only because predicting V ≈ 0 gets easier.
+- To confirm: the termination reasons above.
+- Possible fixes, each as its own run: `--pool-baselines random` (keep games where only checkmate earns a reward), or a draw penalty (`draw_value` ≈ −0.1 for **both** sides, computed per colour, not with `-z`).
+- Expected to improve with MCTS (Phase 8), but not guaranteed. Re-check in Phases 8 and 9.
 
 ---
 
@@ -218,6 +228,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [ ] Dirichlet noise at the root; temperature for move selection
 - [ ] `MCTSAgent` implements the `Agent` protocol
 - [ ] Tests: it finds mate in one; it never selects an illegal move; the value signs alternate correctly
+- [ ] Re-check the Phase 6 draw drift: does the MCTS agent convert won positions against `RandomAgent` (score near 100%, few stalemates or fifty-move draws)?
 - [ ] `docs/08_mcts.md`
 
 ---
@@ -233,6 +244,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [ ] `value_targets`, the sign test ("winner-to-move positions get +1"), and the replay buffer.
 - [ ] AdamW, learning-rate schedule, gradient clipping
 - [ ] A new checkpoint replaces the old one only if it wins its evaluation match
+- [ ] Watch the draw rate in self-play (Phase 6 known issue); if it keeps rising, try a draw penalty in the value target z
 - [ ] Experiment configs in files (YAML or TOML), saved next to each run's results
 - [ ] `docs/09_alphazero.md`
 

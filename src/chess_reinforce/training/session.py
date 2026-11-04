@@ -98,6 +98,7 @@ def evaluate(iteration: int, session: TrainingSession, config: TrainConfig, step
             f"eval/{label}/losses": float(result.losses),
             f"eval/{label}/unfinished": float(result.unfinished),
         }
+        metrics |= {f"eval/{label}/end/{reason}": float(count) for reason, count in result.terminations.items()}
 
     # log the weights for layers weights histogram
     for name, parameter in session.network.named_parameters():
