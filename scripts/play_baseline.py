@@ -55,9 +55,14 @@ def label(spec: str) -> str:
 
 def to_pgn(game: PlayedGame) -> chess.pgn.Game:
     pgn = chess.pgn.Game()
-    pgn.setup(game.record.initial_board())
+    if not game.opening:
+        pgn.setup(game.record.initial_board())  # adds FEN/SetUp headers only for a non-standard start
     pgn.headers.update(White=game.white, Black=game.black, Result=game.record.result)
     node: chess.pgn.GameNode = pgn
+    for move in game.opening:
+        node = node.add_variation(move)
+    if game.opening:
+        node.comment = "end of random opening"
     for move in game.record.moves:
         node = node.add_variation(move)
     return pgn

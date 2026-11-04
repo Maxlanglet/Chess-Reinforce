@@ -12,6 +12,7 @@ class PlayedGame:
     white: str
     black: str
     record: GameRecord
+    opening: tuple[chess.Move, ...] = ()  # random moves played before record.start_fen
 
 
 @dataclass
@@ -58,7 +59,8 @@ def agent_name(agent: Agent) -> str:
     return type(agent).__name__
 
 
-def random_openings(rng: random.Random, plies: int) -> str:
+def random_openings(rng: random.Random, plies: int) -> tuple[chess.Move, ...]:
+    """Up to `plies` random moves from the initial position; retried until the position is not already decided."""
     while True:
         board = chess.Board()
         for _ in range(plies):
@@ -66,7 +68,14 @@ def random_openings(rng: random.Random, plies: int) -> str:
                 break
             board.push(rng.choice(list(board.legal_moves)))
         if not board.is_game_over(claim_draw=True):
-            return board.fen()
+            return tuple(board.move_stack)
+
+
+def board_after(moves: tuple[chess.Move, ...]) -> chess.Board:
+    board = chess.Board()
+    for move in moves:
+        board.push(move)
+    return board
 
 
 def play_match(
@@ -85,11 +94,12 @@ def play_match(
     games: list[PlayedGame] = []
     rng = random.Random(seed)
     for _ in range(num_pairs):
-        fen = random_openings(rng, opening_plies) if opening_plies else None
+        opening = random_openings(rng, opening_plies) if opening_plies else ()
+        fen = board_after(opening).fen() if opening else None
         for agent_is_white in (True, False):
             white, black = (agent, opponent) if agent_is_white else (opponent, agent)
             white_label, black_label = (agent_label, opponent_label) if agent_is_white else (opponent_label, agent_label)
             record = play_game(white, black, max_plies=max_plies, start_fen=fen)
             result.add(record, agent_is_white)
-            games.append(PlayedGame(white_label, black_label, record))
+            games.append(PlayedGame(white_label, black_label, record, opening))
     return result, games
