@@ -25,7 +25,7 @@ def agent_positions(
     record: GameRecord,
     agent_color: chess.Color,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    board = chess.Board()
+    board = record.initial_board()
 
     states, masks, actions = [], [], []
 

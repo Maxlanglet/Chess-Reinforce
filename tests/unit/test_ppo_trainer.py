@@ -1,11 +1,13 @@
 import chess
 import torch
+import pytest
 
 from chess_reinforce.agents.factory import build_agent
-from chess_reinforce.training.ppo_trainer import run_iteration, train
+from chess_reinforce.training.ppo_trainer import bootstrap_last_value, run_iteration, train
+from chess_reinforce.training.opponent_pool import OpponentPool
 from chess_reinforce.training.rollout import collect_games
-from chess_reinforce.training.session import create_session
-from chess_reinforce.training.training_config import PPOConfig
+from chess_reinforce.training.session import create_session, load_initial_weights, save_checkpoint
+from chess_reinforce.training.training_config import PPOConfig, SelfPlayConfig
 
 
 def small_config(tmp_path, **overrides) -> PPOConfig:
@@ -41,13 +43,6 @@ def test_checkpoint_loads_as_playable_agent(tmp_path):
     board = chess.Board()
     assert agent.select_action(board) in board.legal_moves
 
-
-def test_all_truncated_batch_is_skipped(tmp_path):
-    config = small_config(tmp_path, max_plies=10)
-    stats = run_iteration(0, create_session(config, "actor_critic"), config)
-    assert stats.skipped
-    assert stats.diagnostics == {}
-
 def test_rollout_keeps_one_outcome_and_length_per_game(tmp_path):
     config = small_config(tmp_path, games_per_iteration=4)
     session = create_session(config, "actor_critic")
@@ -55,17 +50,68 @@ def test_rollout_keeps_one_outcome_and_length_per_game(tmp_path):
     assert len(rollout.outcomes) == len(rollout.lengths) == config.games_per_iteration
     assert sum(rollout.lengths) == rollout.num_positions
 
-def test_decisive_batch_updates_weights_and_reports_diagnostics(tmp_path):
-    config = small_config(tmp_path, max_plies=400, games_per_iteration=8)
+
+def test_bootstrap_uses_critic_only_when_truncated():
+    values = torch.tensor([0.1, 0.4, 0.7])
+    assert bootstrap_last_value(values, truncated=True) == pytest.approx(0.7)
+    assert bootstrap_last_value(values, truncated=False) == 0.0
+
+
+
+def small_self_play_config(tmp_path, **overrides) -> SelfPlayConfig:
+    return SelfPlayConfig(**(small_config(tmp_path).model_dump() | overrides))
+
+
+def test_all_truncated_batch_still_updates(tmp_path):
+    config = small_config(tmp_path, max_plies=10)
     session = create_session(config, "actor_critic")
     before = [p.detach().clone() for p in session.network.parameters()]
-    for iteration in range(20):
-        stats = run_iteration(iteration, session, config)
-        if not stats.skipped:
-            break
-    else:
-        raise AssertionError("no decisive game in 20 iterations")
-    after = list(session.network.parameters())
-    assert any(not torch.equal(b, a) for b, a in zip(before, after, strict=True))
+    stats = run_iteration(0, session, config)
+    assert stats.epochs_run >= 1
+    assert any(not torch.equal(b, a) for b, a in zip(before, session.network.parameters(), strict=True))
+
+
+def test_update_changes_weights_and_reports_diagnostics(tmp_path):
+    config = small_config(tmp_path, games_per_iteration=8)
+    session = create_session(config, "actor_critic")
+    before = [p.detach().clone() for p in session.network.parameters()]
+    stats = run_iteration(0, session, config)
+    assert any(not torch.equal(b, a) for b, a in zip(before, session.network.parameters(), strict=True))
     assert 1 <= stats.epochs_run <= config.ppo_epochs
     assert {"approx_kl", "clip_fraction", "explained_variance", "value_loss", "grad_norm"} <= set(stats.diagnostics)
+
+
+def test_self_play_game_gives_two_opposite_trajectories(tmp_path):
+    config = small_self_play_config(tmp_path, games_per_iteration=1, self_play_prob=1.0)
+    session = create_session(config, "actor_critic")
+    pool = OpponentPool(config, session.run_dir, session.device)
+    rollout = collect_games(session.network, iteration=0, config=config, device=session.device, pool=pool)
+
+    assert len(rollout.lengths) == 2
+    assert rollout.outcomes[0] == -rollout.outcomes[1]
+    assert rollout.num_positions == rollout.total_plies
+    assert set(rollout.results) == {"self"}
+
+
+def test_every_game_is_recorded_once_per_opponent(tmp_path):
+    config = small_self_play_config(tmp_path, games_per_iteration=6, self_play_prob=0.5, pool_baselines=("random",))
+    session = create_session(config, "actor_critic")
+    pool = OpponentPool(config, session.run_dir, session.device)
+    rollout = collect_games(session.network, iteration=0, config=config, device=session.device, pool=pool)
+    assert sum(result.games for result in rollout.results.values()) == config.games_per_iteration
+
+
+def test_warm_start_copies_checkpoint_weights(tmp_path):
+    config = small_config(tmp_path)
+    source = create_session(config, "actor_critic")
+    path = save_checkpoint(source, 1)
+    target = create_session(small_config(tmp_path, seed=1), "actor_critic")
+    load_initial_weights(target, path)
+    for a, b in zip(source.network.parameters(), target.network.parameters(), strict=True):
+        assert torch.equal(a, b)
+
+
+def test_self_play_training_runs_end_to_end(tmp_path):
+    config = small_self_play_config(tmp_path, iterations=3, pool_baselines=("random",), eval_opening_plies=2)
+    run_dir = train(config)
+    assert (run_dir / "checkpoint_0003.pt").exists()

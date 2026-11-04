@@ -13,6 +13,7 @@ class GameRecord:
     moves: tuple[chess.Move, ...]
     outcome: chess.Outcome | None
     truncated: bool
+    start_fen: str | None = None
 
     @property
     def result(self) -> str:
@@ -22,6 +23,9 @@ class GameRecord:
     @property
     def num_plies(self) -> int:
         return len(self.moves)
+
+    def initial_board(self) -> chess.Board:
+        return chess.Board() if self.start_fen is None else chess.Board(self.start_fen)
 
 
 def play_game(
@@ -46,4 +50,5 @@ def play_game(
         moves=tuple(moves),
         outcome=outcome,
         truncated=env.is_truncated,
+        start_fen=start_fen,
     )

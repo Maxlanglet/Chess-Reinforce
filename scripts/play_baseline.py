@@ -8,6 +8,9 @@ Usage:
 
 make play ARGS="--agent policy:runs/reinforce/20261102-191700/checkpoint_0499.pt --opponent random --pairs 100"
 make play ARGS="--agent policy:runs/reinforce/20261102-191700/checkpoint_0499.pt --opponent policy:runs/reinforce/20261102-191700/checkpoint_0049.pt --save-pgn"
+make play ARGS="--agent policy:runs/ppo/20261103-205551/checkpoint_0500.pt --opponent random --pairs 100"
+make play ARGS="--agent policy:runs/ppo/20261103-205551/checkpoint_0500.pt --opponent policy:runs/reinforce/20261102-191700/checkpoint_0499.pt --pairs 100 --save-pgn"
+make play ARGS="--agent material --opponent policy:runs/ppo/20261103-205551/checkpoint_0500.pt --pairs 50"
 """
 
 import argparse
@@ -37,6 +40,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--output", type=Path, default=Path("results/matches"))
     parser.add_argument("--save-pgn", action="store_true", help="Also save every game as PGN.")
+    parser.add_argument("--opening_plies", type=int, default=0)
     return parser.parse_args()
 
 
@@ -51,6 +55,7 @@ def label(spec: str) -> str:
 
 def to_pgn(game: PlayedGame) -> chess.pgn.Game:
     pgn = chess.pgn.Game()
+    pgn.setup(game.record.initial_board())
     pgn.headers.update(White=game.white, Black=game.black, Result=game.record.result)
     node: chess.pgn.GameNode = pgn
     for move in game.record.moves:
@@ -86,6 +91,8 @@ def main() -> None:
         max_plies=args.max_plies,
         agent_label=agent_label,
         opponent_label=opponent_label,
+        seed=args.seed,
+        opening_plies=args.opening_plies
     )
     elapsed = time.perf_counter() - start
 

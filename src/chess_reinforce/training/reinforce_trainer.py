@@ -7,13 +7,7 @@ from loguru import logger
 
 from chess_reinforce.algorithms.reinforce import compute_returns, normalize_advantages, reinforce_loss
 from chess_reinforce.training.rollout import Rollout, collect_games
-from chess_reinforce.training.session import (
-    TrainingSession,
-    create_session,
-    evaluate,
-    log_metrics,
-    save_checkpoint,
-)
+from chess_reinforce.training.session import TrainingSession, create_session, describe_eval, evaluate, log_metrics, save_checkpoint
 from chess_reinforce.training.training_config import TrainConfig
 
 MODEL_NAME = "policy"
@@ -140,21 +134,14 @@ def train(config: TrainConfig) -> Path:
             if iteration % config.eval_every == 0:
                 metrics = evaluate(iteration, session, config, step=games_played)
                 log_metrics(session.writer, metrics, games_played)
-                logger.info(
-                    "eval @ {} | score {:.1%} | W/D/L/T {:.0f}/{:.0f}/{:.0f}/{:.0f}",
-                    iteration,
-                    metrics["eval/score"],
-                    metrics["eval/wins"],
-                    metrics["eval/draws"],
-                    metrics["eval/losses"],
-                    metrics["eval/unfinished"],
-                )
+                logger.info("eval @ {} | {}", iteration, describe_eval(metrics))
+
             if iterations_done % config.checkpoint_every == 0:
                 save_checkpoint(session, iterations_done)
         final_step = config.iterations * config.games_per_iteration
         final = evaluate(config.iterations, session, config, step=final_step)
         log_metrics(session.writer, final, final_step)
-        logger.info("final eval | score {:.1%}", final["eval/score"])
+        logger.info("final eval | {}", describe_eval(final))
     finally:
         save_checkpoint(session, iterations_done)
         session.writer.close()

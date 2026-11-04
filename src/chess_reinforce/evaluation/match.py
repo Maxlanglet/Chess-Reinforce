@@ -1,4 +1,7 @@
+import random
 from dataclasses import dataclass
+
+import chess
 
 from chess_reinforce.agents.base import Agent
 from chess_reinforce.game import GameRecord, play_game
@@ -52,6 +55,17 @@ def agent_name(agent: Agent) -> str:
     return type(agent).__name__
 
 
+def random_openings(rng: random.Random, plies: int) -> str:
+    while True:
+        board = chess.Board()
+        for _ in range(plies):
+            if board.is_game_over():
+                break
+            board.push(rng.choice(list(board.legal_moves)))
+        if not board.is_game_over(claim_draw=True):
+            return board.fen()
+
+
 def play_match(
     agent: Agent,
     opponent: Agent,
@@ -59,16 +73,20 @@ def play_match(
     max_plies: int,
     agent_label: str | None = None,
     opponent_label: str | None = None,
+    seed: int = 0,
+    opening_plies: int = 0,
 ) -> tuple[MatchResult, list[PlayedGame]]:
     agent_label = agent_label or agent_name(agent)
     opponent_label = opponent_label or agent_name(opponent)
     result = MatchResult(agent=agent_label, opponent=opponent_label)
     games: list[PlayedGame] = []
+    rng = random.Random(seed)
     for _ in range(num_pairs):
+        fen = random_openings(rng, opening_plies) if opening_plies else None
         for agent_is_white in (True, False):
             white, black = (agent, opponent) if agent_is_white else (opponent, agent)
             white_label, black_label = (agent_label, opponent_label) if agent_is_white else (opponent_label, agent_label)
-            record = play_game(white, black, max_plies=max_plies)
+            record = play_game(white, black, max_plies=max_plies, start_fen=fen)
             result.add(record, agent_is_white)
             games.append(PlayedGame(white_label, black_label, record))
     return result, games

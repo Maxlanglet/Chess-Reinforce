@@ -166,7 +166,8 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [x] Shared trunk with a policy head and a value head (tanh output)
 - [x] A2C: advantage A = G_t - V(s_t)
 - [x] PPO clipped objective and Generalized Advantage Estimation (GAE)
-- [ ] Compare against REINFORCE: win rate per training game
+- [x] Compare against REINFORCE: win rate per training game
+- [x] Add randomness between policy agents
 - [ ] `docs/05_actor_critic.md`
 
 **Reading:** Spinning Up, "PPO"; Schulman et al., *Proximal Policy Optimization Algorithms* (2017).
@@ -229,6 +230,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 - [ ] Loop: self-play with MCTS → replay buffer → train → checkpoint → evaluate
 - [ ] Loss: -\pi^T \log p + \lambda (z - v)^2 + c\theta^2
+- [ ] `value_targets`, the sign test ("winner-to-move positions get +1"), and the replay buffer.
 - [ ] AdamW, learning-rate schedule, gradient clipping
 - [ ] A new checkpoint replaces the old one only if it wins its evaluation match
 - [ ] Experiment configs in files (YAML or TOML), saved next to each run's results

@@ -9,7 +9,7 @@ class TrainConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     iterations: int = Field(default=500, ge=1)
-    games_per_iteration: int = Field(default=32, ge=2)
+    games_per_iteration: int = Field(default=32, ge=1)
     max_plies: int = Field(default=400, ge=1)
 
     gamma: float = Field(default=1.0, gt=0, le=1)
@@ -39,3 +39,14 @@ class PPOConfig(TrainConfig):
     value_coef: float = Field(default=0.5, ge=0)
     target_kl: float = Field(default=0.03, gt=0)
     output_dir: Path = Path("runs/ppo")
+
+
+class SelfPlayConfig(PPOConfig):
+    init_checkpoint: Path | None = None
+    self_play_prob: float = Field(default=0.8, ge=0, le=1)
+    pool_baselines: tuple[str, ...] = ()
+    pool_dirs: tuple[Path, ...] = ()
+    pool_size: int = Field(default=5, ge=1)
+    reference_checkpoint: Path | None = None
+    eval_opening_plies: int = Field(default=4, ge=0)
+    output_dir: Path = Path("runs/self_play")

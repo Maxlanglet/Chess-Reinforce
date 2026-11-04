@@ -1,4 +1,19 @@
-"""Build agents from short text specs, e.g. "material:3" or "policy:run/checkpoint_0499.pt"."""
+"""Play a match between two agents and save the results.
+
+Agents: random, material[:depth], policy:<checkpoint.pt> (greedy) or policy-sample:<checkpoint.pt>.
+REINFORCE and PPO checkpoints are both loaded with "policy:".
+
+Usage:
+    uv run python scripts/play_baseline.py --agent material --opponent random --pairs 50
+    uv run python scripts/play_baseline.py \
+        --agent policy:runs/ppo/20261103-205551/checkpoint_0350.pt \
+        --opponent policy:runs/reinforce/20261102-191700/checkpoint_0499.pt --pairs 50 --save-pgn
+
+    make play ARGS="--agent policy:runs/ppo/20261103-205551/checkpoint_0350.pt --opponent random --pairs 100"
+    make play ARGS="--agent policy:runs/ppo/20261103-205551/checkpoint_0500.pt --opponent random --pairs 100"
+    make play ARGS="--agent policy:runs/ppo/20261103-205551/checkpoint_0500.pt --opponent policy:runs/reinforce/20261102-191700/checkpoint_0499.pt --pairs 100 --save-pgn"
+    make play ARGS="--agent material --opponent policy:runs/ppo/20261103-205551/checkpoint_0500.pt --pairs 50"
+"""
 
 from pathlib import Path
 
