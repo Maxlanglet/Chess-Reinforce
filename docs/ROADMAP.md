@@ -168,7 +168,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [x] PPO clipped objective and Generalized Advantage Estimation (GAE)
 - [x] Compare against REINFORCE: win rate per training game
 - [x] Add randomness between policy agents
-- [ ] `docs/05_actor_critic.md`
+- [x] `docs/05_actor_critic.md`
 
 **Reading:** Spinning Up, "PPO"; Schulman et al., *Proximal Policy Optimization Algorithms* (2017).
 
@@ -181,13 +181,13 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 **Files:** `training/self_play.py`, `training/replay_buffer.py`
 
 - [x] Both sides use the current model
-- [x] Store `(state, policy_target, value_target)` with z_t from the perspective of the side to move
-- [x] Test: in a won game, positions where the winner was to move get +1, the others −1
-- [x] Bounded replay buffer with random sampling
+- [ ] Store `(state, policy_target, value_target)` with z_t from the perspective of the side to move
+- [ ] Test: in a won game, positions where the winner was to move get +1, the others −1
+- [ ] Bounded replay buffer with random sampling
 - [x] Opponent pool of earlier checkpoints
 - [x] Save games as PGN for inspection
 - [ ] Log why games end (`outcome.termination`: checkmate, stalemate, fifty moves, repetition, max plies)
-- [ ] `docs/07_self_play.md`
+- [x] `docs/06_self_play.md`
 
 **Known issue: drift toward draws** (run `runs/self_play/20261104-205032`, warm-started from PPO `checkpoint_0500`):
 
@@ -211,7 +211,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [ ] Policy head → 4672 logits; value head → 1 value in [-1, 1]
 - [ ] Tests: output shapes, a forward pass on a batch, tanh range
 - [ ] Measure inference speed (positions per second) on your GPU
-- [ ] `docs/06_neural_network.md`
+- [ ] `docs/07_neural_network.md`
 
 ---
 

@@ -7,9 +7,10 @@ from chess_reinforce.environment.encoding import (
     legal_mask,
 )
 from chess_reinforce.models.actor_critic import ActorCriticNetwork
+from chess_reinforce.models.alphazero_network import AlphaZeroNetwork
 from chess_reinforce.models.policy_network import PolicyNetwork, mask_logits
 
-type PolicyModel = PolicyNetwork | ActorCriticNetwork
+type PolicyModel = PolicyNetwork | ActorCriticNetwork | AlphaZeroNetwork
 
 
 class PolicyAgent:

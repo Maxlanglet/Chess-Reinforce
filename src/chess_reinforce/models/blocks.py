@@ -17,3 +17,11 @@ def conv_layers(channels: int, num_layers: int) -> nn.Sequential:
     body = nn.Sequential(*layers)
 
     return body
+
+
+def conv_bn_relu(in_dim: int, out_dim: int, kernel: int):
+    return nn.Sequential(
+        nn.Conv2d(in_dim, out_dim, kernel, padding=kernel // 2, bias=False),
+        nn.BatchNorm2d(out_dim),
+        nn.ReLU(),
+    )
