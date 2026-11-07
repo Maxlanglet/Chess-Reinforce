@@ -21,11 +21,11 @@ Rules for the whole project:
 | 1   | Chess environment                    | Done   |
 | 2   | Baseline agents and game runner      | Done   |
 | 3   | State and action encoding            | Done   |
-| 4   | REINFORCE (first learning agent)     | Next   |
-| 5   | Actor-Critic and PPO                 |        |
-| 6   | Self-play infrastructure             |        |
-| 7   | Residual policy/value network        |        |
-| 8   | Monte Carlo Tree Search (PUCT)       |        |
+| 4   | REINFORCE (first learning agent)     | Done   |
+| 5   | Actor-Critic and PPO                 | Done   |
+| 6   | Self-play infrastructure             | Done   |
+| 7   | Residual policy/value network        | Done   |
+| 8   | Monte Carlo Tree Search (PUCT)       | Next   |
 | 9   | AlphaZero training pipeline          |        |
 | 10  | Optimisation (batching, parallelism) |        |
 | 11  | Evaluation and Elo                   |        |
@@ -116,7 +116,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [x] Decide and document: always encode **from the side to move's perspective** (flip the board for Black)
 - [x] Output shape `(20, 8, 8)` as a `numpy.float32` array
 - [x] Tests: known pieces land on the right planes and squares, flipping is correct for Black, the shape and dtype are right
-- [ ] Remove the `logger.info(planes)` debug call from `encode_board` before training (it logs every position)
+- [x] Remove the `logger.info(planes)` debug call from `encode_board` before training (it logs every position)
 
 
 
@@ -138,7 +138,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 4: REINFORCE (first learning agent) (next)
+## Phase 4: REINFORCE (first learning agent) (done)
 
 **Files:** `models/policy_network.py`, `algorithms/reinforce.py`, `agents/policy_agent.py`
 
@@ -159,7 +159,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 5: Actor-Critic and PPO
+## Phase 5: Actor-Critic and PPO (done)
 
 **Files:** `models/actor_critic.py`, `algorithms/ppo.py`
 
@@ -176,7 +176,7 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 6: Self-play infrastructure
+## Phase 6: Self-play infrastructure (done)
 
 **Files:** `training/self_play.py`, `training/replay_buffer.py`
 
@@ -202,22 +202,30 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 7: Residual policy/value network
+## Phase 7: Residual policy/value network (done)
 
 **File:** `models/alphazero_network.py`
 
-- [ ] Initial 3×3 convolution with batch norm and ReLU
-- [ ] Residual tower (start with 4 to 6 blocks and 64 to 128 channels)
-- [ ] Policy head → 4672 logits; value head → 1 value in [-1, 1]
-- [ ] Tests: output shapes, a forward pass on a batch, tanh range
-- [ ] Measure inference speed (positions per second) on your GPU
-- [ ] `docs/07_neural_network.md`
+- [x] Initial 3×3 convolution with batch norm and ReLU
+- [x] Residual tower (start with 4 to 6 blocks and 64 to 128 channels)
+- [x] Policy head → 4672 logits; value head → 1 value in [-1, 1]
+- [x] Tests: output shapes, a forward pass on a batch, tanh range
+- [x] Measure inference speed (positions per second) on your GPU
+- [x] Select the network with `--model alpha_zero`; switch to `eval()` for play and `train()` for learning
+- [x] `docs/07_neural_network.md`
+- [ ] Finish the PPO run `runs/ppo/20261107-133908` and compare it with the Phase 5 run (see `docs/07_neural_network.md`)
+
+**Optional, parked: batch norm and PPO don't fit perfectly.** PPO's ratio π_θ / π_old should be exactly 1 before the first update. With batch norm, `snapshot` runs in `eval()` (stored statistics, as during play) while `learn` runs in `train()` (each minibatch's statistics), so the ratio starts slightly off 1. `approx_kl` and `clip_fraction` then partly measure batch-norm noise rather than real policy change.
+
+- Measure it before acting: one minibatch through `ppo_loss` in `train()` mode with no optimizer step; `approx_kl` should be ≈ 0 (e.g. < 0.01).
+- If it is large: compute the snapshot in `train()` mode on the same minibatches, or accept it for PPO runs.
+- Goes away in Phase 9: the AlphaZero loss is supervised (`train()` to learn, `eval()` to play), with no ratio to old probabilities.
 
 ---
 
 
 
-## Phase 8: Monte Carlo Tree Search (PUCT)
+## Phase 8: Monte Carlo Tree Search (PUCT) (next)
 
 **File:** `algorithms/mcts.py`
 

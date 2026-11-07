@@ -25,8 +25,6 @@ from chess_reinforce.training.session import (
 )
 from chess_reinforce.training.training_config import PPOConfig, SelfPlayConfig
 
-MODEL_NAME = "actor_critic"
-
 
 @dataclass(frozen=True)
 class PPOIterationStats:
@@ -136,23 +134,14 @@ def learn(
     return averaged, epochs_run
 
 
-def opponent_metrics(results: dict[str, MatchResult]) -> dict[str, float]:
-    metrics: dict[str, float] = {}
-    for label, result in results.items():
-        metrics |= {
-            f"train/{label}/score": result.score,
-            f"train/{label}/games": float(result.games),
-            f"train/{label}/unfinished_rate": result.unfinished / result.games,
-        }
-    return metrics
-
-
 def run_iteration(iteration: int, session: TrainingSession, config: PPOConfig, pool: OpponentPool | None = None) -> PPOIterationStats:
     start = time.perf_counter()
+    session.network.eval()
     rollout = collect_games(session.network, iteration=iteration, config=config, device=session.device, pool=pool)
     play_seconds = time.perf_counter() - start
 
     old_log_probs, advantages, returns = snapshot(session, rollout, config)
+    session.network.train()
     diagnostics, epochs_run = learn(session, rollout, old_log_probs, advantages, returns, config)
     learn_seconds = time.perf_counter() - start - play_seconds
 
@@ -186,7 +175,7 @@ def prepare_self_play(config: PPOConfig, session: TrainingSession) -> tuple[Oppo
 
 
 def train(config: PPOConfig) -> Path:
-    session = create_session(config, MODEL_NAME)
+    session = create_session(config, config.model)
     pool, reference, opening_plies = prepare_self_play(config, session)
 
     def run_eval(iteration: int, step: int) -> dict[str, float]:

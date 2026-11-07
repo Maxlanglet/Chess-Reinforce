@@ -1,6 +1,8 @@
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from chess_reinforce.models.registry import MODEL_CLASSES
 
 
 class TrainConfig(BaseModel):
@@ -39,6 +41,15 @@ class PPOConfig(TrainConfig):
     value_coef: float = Field(default=0.5, ge=0)
     target_kl: float = Field(default=0.03, gt=0)
     output_dir: Path = Path("runs/ppo")
+    model: str = "actor_critic"
+
+    @field_validator("model")
+    @classmethod
+    def known_model(cls, value: str) -> str:
+        if value not in MODEL_CLASSES:
+            raise ValueError(f"{value} model not found, expected model from {sorted(MODEL_CLASSES)}")
+
+        return value
 
 
 class SelfPlayConfig(PPOConfig):

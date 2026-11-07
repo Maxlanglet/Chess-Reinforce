@@ -32,7 +32,7 @@ class AlphaZeroNetwork(nn.Module):
         self.tower = nn.Sequential(*res_blocks)
         self.policy_head = nn.Sequential(
             conv_bn_relu(channels, channels, 3),
-            nn.Conv2d(channels, NUM_MOVE_TYPES, kernel_size=1, bias=False),
+            nn.Conv2d(channels, NUM_MOVE_TYPES, kernel_size=1),
             nn.Flatten(),
         )
         self.value_head = nn.Sequential(  # +1 is always good for the agent, -1 is the inverse

@@ -78,6 +78,7 @@ def log_metrics(writer: SummaryWriter, metrics: dict[str, float], step: int) -> 
 def evaluate(iteration: int, session: TrainingSession, config: TrainConfig, step: int, reference: PolicyModel | None = None, opening_plies: int = 0) -> dict[str, float]:
 
     seed = EVAL_SEED_OFFSET + iteration
+    session.network.eval()
     agent = PolicyAgent(session.network, greedy=True, seed=seed)
     opponents: dict[str, Agent] = {
         "random": RandomAgent(seed),

@@ -120,8 +120,8 @@ def test_policy_agent_plays_a_legal_move():
 
 
 def test_checkpoint_round_trip_through_the_registry(tmp_path):
-    config = PPOConfig(channels=16, num_layers=2, output_dir=tmp_path)
-    session = create_session(config, MODEL_NAME)
+    config = PPOConfig(model="alpha_zero", channels=16, num_layers=2, output_dir=tmp_path)
+    session = create_session(config, config.model)
     path = save_checkpoint(session, 1)
 
     loaded = load_policy_network(path, session.device)
