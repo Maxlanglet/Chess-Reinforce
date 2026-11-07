@@ -239,6 +239,10 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [ ] Re-check the Phase 6 draw drift: does the MCTS agent convert won positions against `RandomAgent` (score near 100%, few stalemates or fifty-move draws)?
 - [ ] `docs/08_mcts.md`
 
+
+
+Note: first play urgency (FPU) in case the model takes too much time exploring the lost positions
+
 ---
 
 
@@ -271,7 +275,15 @@ Profile first, then optimise only what the profiler points at.
 - [ ] Parallel self-play workers (`multiprocessing`)
 - [ ] Reuse the search tree between moves
 - [ ] Mixed precision (`torch.autocast`)
+- [ ] Cheaper game-over check in the MCTS leaf (see below)
 - [ ] `docs/10_optimization.md`
+
+**Parked: the cost of `board.outcome(claim_draw=True)` in the search.** The search uses the same game-over rule as the environment, so it plays the same game. Measured: `outcome(claim_draw=True)` ≈ 104 µs, plain `outcome()` ≈ 4.7 µs, `is_repetition(3)` ≈ 0.6 µs.
+
+- Why it is slow: it also checks whether the side to move *could* claim threefold repetition with one legal move, so python-chess plays every legal move to look. It also accepts the fifty-move rule as soon as it can be claimed (plain `outcome()` only knows the automatic 75-move rule).
+- Today it adds roughly 5–10% next to a batch-of-1 network call (≈ 1–2 ms). After batching, the network cost per position drops and this check becomes significant.
+- Possible replacement: `board.outcome()` + `board.is_repetition(3)` + `board.halfmove_clock >= 100`. This is no longer identical to the environment (it misses the "claim with the next move" case), so measure the playing strength before and after.
+- Caching the terminal value on the node is safe in a pure tree (one path per node), but not with a transposition table.
 
 ---
 

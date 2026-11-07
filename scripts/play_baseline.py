@@ -90,14 +90,7 @@ def main() -> None:
     logger.info("{} vs {}: playing {} games...", agent_label, opponent_label, 2 * args.pairs)
     start = time.perf_counter()
     result, games = play_match(
-        agent,
-        opponent,
-        num_pairs=args.pairs,
-        max_plies=args.max_plies,
-        agent_label=agent_label,
-        opponent_label=opponent_label,
-        seed=args.seed,
-        opening_plies=args.opening_plies
+        agent, opponent, num_pairs=args.pairs, max_plies=args.max_plies, agent_label=agent_label, opponent_label=opponent_label, seed=args.seed, opening_plies=args.opening_plies
     )
     elapsed = time.perf_counter() - start
 

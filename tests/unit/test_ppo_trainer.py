@@ -1,10 +1,10 @@
 import chess
-import torch
 import pytest
+import torch
 
 from chess_reinforce.agents.factory import build_agent
-from chess_reinforce.training.ppo_trainer import bootstrap_last_value, run_iteration, train
 from chess_reinforce.training.opponent_pool import OpponentPool
+from chess_reinforce.training.ppo_trainer import bootstrap_last_value, run_iteration, train
 from chess_reinforce.training.rollout import collect_games
 from chess_reinforce.training.session import create_session, load_initial_weights, save_checkpoint
 from chess_reinforce.training.training_config import PPOConfig, SelfPlayConfig
@@ -43,6 +43,7 @@ def test_checkpoint_loads_as_playable_agent(tmp_path):
     board = chess.Board()
     assert agent.select_action(board) in board.legal_moves
 
+
 def test_rollout_keeps_one_outcome_and_length_per_game(tmp_path):
     config = small_config(tmp_path, games_per_iteration=4)
     session = create_session(config, "actor_critic")
@@ -55,7 +56,6 @@ def test_bootstrap_uses_critic_only_when_truncated():
     values = torch.tensor([0.1, 0.4, 0.7])
     assert bootstrap_last_value(values, truncated=True) == pytest.approx(0.7)
     assert bootstrap_last_value(values, truncated=False) == 0.0
-
 
 
 def small_self_play_config(tmp_path, **overrides) -> SelfPlayConfig:

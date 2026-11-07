@@ -112,6 +112,7 @@ def test_value_loss_fits_returns(network: ActorCriticNetwork, batch: Batch) -> N
         history.append(diagnostics["value_loss"])
     assert history[-1] < history[0] / 10
 
+
 def test_explained_variance_handles_single_position() -> None:
     assert explained_variance(torch.tensor([0.3]), torch.tensor([1.0])) == 0.0
 

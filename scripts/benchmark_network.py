@@ -1,12 +1,12 @@
-from loguru import logger
-import torch
-from torch import nn
 import time
+
+import torch
+from loguru import logger
+from torch import nn
 
 from chess_reinforce.environment.encoding import NUM_PLANES
 from chess_reinforce.models.actor_critic import ActorCriticNetwork
 from chess_reinforce.models.alphazero_network import AlphaZeroNetwork
-from chess_reinforce.models.registry import MODEL_CLASSES
 
 CANDIDATES = [
     ("actor_critic 4x64", lambda: ActorCriticNetwork(channels=64, num_layers=4)),
@@ -45,6 +45,5 @@ def main():
             logger.info("{:<12} | {:>9,} params | batch {:>3} | {:>10,.0f} positions/s", name, parameters, batch_size, speed)
 
 
-
-if __name__=='__main__':
+if __name__ == "__main__":
     main()
