@@ -40,6 +40,7 @@ def test_evaluate_does_not_change_batch_norm_statistics(network: AlphaZeroNetwor
     NetworkEvaluator(network).evaluate(chess.Board())
     assert torch.equal(network.stem[1].running_mean, before)
 
+
 class UniformEvaluator:
     def evaluate(self, board: chess.Board) -> tuple[dict[chess.Move, float], float]:
         moves = list(board.legal_moves)

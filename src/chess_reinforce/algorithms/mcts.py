@@ -2,12 +2,17 @@ import math
 from dataclasses import dataclass, field
 
 import chess
+import numpy as np
 
 from chess_reinforce.algorithms.evaluator import Evaluator
+from chess_reinforce.algorithms.mcts_config import MCTSConfig
+from chess_reinforce.environment.encoding import NUM_ACTIONS, move_to_index
 
 
 @dataclass(slots=True)
 class MCTSNode:
+    """W and Q are stored from the point of view of the player who moved into this node"""
+
     prior: float
     value_sum: float = 0.0
     visit_count: int = 0
@@ -93,3 +98,69 @@ def backup(path: list[MCTSNode], value: float) -> None:
         node.visit_count += 1
         node.value_sum += value
         value = -value
+
+
+def add_dirichlet_noise(root: MCTSNode, alpha: float, epsilon: float, rng: np.random.Generator) -> None:
+    noise = rng.dirichlet([alpha] * len(root.children))
+
+    for child, eta in zip(root.children.values(), noise, strict=True):
+        child.prior = ((1 - epsilon) * child.prior) + epsilon * eta
+
+
+def _check_has_visits(root: MCTSNode) -> None:
+    if not any(child.visit_count for child in root.children.values()):
+        raise MCTSError("The root has no visited children, run a search with num_simulations >= 2 first")
+
+
+class MCTS:
+    def __init__(self, evaluator: Evaluator, config: MCTSConfig, seed: int | None = None) -> None:
+        self._evaluator = evaluator
+        self._config = config
+        self._rng = np.random.default_rng(seed)
+
+    def search(self, board: chess.Board, add_noise: bool = False) -> MCTSNode:
+        if terminal_value(board) is not None:
+            raise MCTSError(f"Game is over, can't search the tree. FEN: {board.fen()}")
+
+        board = board.copy()
+        root = MCTSNode(prior=1.0)
+
+        # First simulation adding dirichlet noise to expand the root, shouldn't be used in eval
+        value = evaluate_leaf(root, board, self._evaluator)
+        backup([root], value)
+        if add_noise:
+            add_dirichlet_noise(root, self._config.dirichlet_alpha, self._config.dirichlet_epsilon, self._rng)
+
+        # simulation 2 to N
+        for _ in range(self._config.num_simulations - 1):
+            simulate(root, board, self._evaluator, self._config.c_puct)
+
+        return root
+
+    def policy_target(self, root: MCTSNode, board: chess.Board) -> np.ndarray:
+        _check_has_visits(root)
+        pi = np.zeros(NUM_ACTIONS, dtype=np.float32)
+        for move, child in root.children.items():
+            slot = move_to_index(move, board.turn)
+            pi[slot] = child.visit_count
+
+        pi /= pi.sum()
+        return pi
+
+    def select_move(self, root: MCTSNode, temperature: float) -> chess.Move:
+        _check_has_visits(root)
+        if temperature < 0:
+            raise MCTSError(f"Temperature must be >= 0, got {temperature}")
+
+        if temperature == 0:
+            return max(root.children, key=lambda move: root.children[move].visit_count)
+
+        moves = list(root.children)
+        counts = np.array([child.visit_count for child in root.children.values()], dtype=np.float64)
+        probs = (counts / counts.max()) ** (1 / temperature)
+        probs /= probs.sum()
+        index = self._rng.choice(len(moves), p=probs)
+        return moves[index]
+
+    def root_value(self, root: MCTSNode) -> float:
+        return -root.q

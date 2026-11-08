@@ -1,7 +1,8 @@
 """Play a match between two agents and save the results.
 
-Agents: random, material[:depth], policy:<checkpoint.pt> (greedy) or policy-sample:<checkpoint.pt>.
-REINFORCE and PPO checkpoints are both loaded with "policy:".
+Agents: random, material[:depth], policy:<checkpoint.pt> (greedy) or policy-sample:<checkpoint.pt>,
+mcts:<checkpoint.pt>[@simulations] (network + search) or mcts-uniform[:simulations] (search only).
+REINFORCE and PPO checkpoints are both loaded with "policy:"; "mcts:" needs a checkpoint with a value head.
 
 Usage:
     uv run python scripts/play_baseline.py --agent material --opponent random --pairs 50
@@ -21,12 +22,16 @@ import torch
 
 from chess_reinforce.agents.base import Agent
 from chess_reinforce.agents.material_agent import MaterialAgent
+from chess_reinforce.agents.mcts_agent import MCTSAgent
 from chess_reinforce.agents.policy_agent import PolicyAgent, PolicyModel
 from chess_reinforce.agents.random_agent import RandomAgent
+from chess_reinforce.algorithms.evaluator import NetworkEvaluator, UniformEvaluator
+from chess_reinforce.algorithms.mcts_config import MCTSConfig
+from chess_reinforce.models.policy_network import PolicyNetwork
 from chess_reinforce.models.registry import MODEL_CLASSES
 from chess_reinforce.training.training_config import TrainConfig
 
-AGENT_SPEC_HELP = "random | material[:depth] | policy:<checkpoint.pt> | policy-sample:<checkpoint.pt>"
+AGENT_SPEC_HELP = "random | material[:depth] | policy:<checkpoint.pt> | policy-sample:<checkpoint.pt> | mcts:<checkpoint.pt>[@simulations] | mcts-uniform[:simulations]"
 
 
 def load_policy_network(checkpoint: Path, device: torch.device) -> PolicyModel:
@@ -39,6 +44,10 @@ def load_policy_network(checkpoint: Path, device: torch.device) -> PolicyModel:
     network = network_class(channels=config.channels, num_layers=config.num_layers)
     network.load_state_dict(state["network"])
     return network.to(device).eval()
+
+
+def _mcts_config(simulations: str) -> MCTSConfig:
+    return MCTSConfig(num_simulations=int(simulations)) if simulations else MCTSConfig()
 
 
 def build_agent(spec: str, seed: int, device: torch.device) -> Agent:
@@ -54,5 +63,15 @@ def build_agent(spec: str, seed: int, device: torch.device) -> Agent:
                 raise ValueError(f"{kind} needs a checkpoint path: {kind}:<file.pt>")
             network = load_policy_network(Path(argument), device)
             return PolicyAgent(network, greedy=kind == "policy", seed=seed)
+        case "mcts":
+            checkpoint, _, simulations = argument.partition("@")
+            if not checkpoint:
+                raise ValueError(f"mcts needs a checkpoint path: mcts:<file.pt>[@simulations], got {spec!r}")
+            network = load_policy_network(Path(checkpoint), device)
+            if isinstance(network, PolicyNetwork):
+                raise ValueError(f"{checkpoint} is a policy-only network; MCTS needs a value head")
+            return MCTSAgent(NetworkEvaluator(network), _mcts_config(simulations), seed)
+        case "mcts-uniform":
+            return MCTSAgent(UniformEvaluator(), _mcts_config(argument), seed)
         case _:
             raise ValueError(f"Unknown agent spec {spec!r}. Expected {AGENT_SPEC_HELP}")

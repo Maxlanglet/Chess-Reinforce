@@ -27,6 +27,16 @@ class Evaluator(Protocol):
     def evaluate(self, board: chess.Board) -> tuple[dict[chess.Move, float], float]: ...
 
 
+class UniformEvaluator:
+    """No chess knowledge: equal priors and a value of 0. Isolates the search in tests and baselines."""
+
+    def evaluate(self, board: chess.Board) -> tuple[dict[chess.Move, float], float]:
+        moves = list(board.legal_moves)
+        if not moves:
+            raise GameOverEvaluatorError(f"Found no legal moves in {board.fen()}, the search must handle finished games.")
+        return {move: 1 / len(moves) for move in moves}, 0.0
+
+
 class NetworkEvaluator:
     def __init__(self, network: ValueModel) -> None:
 
