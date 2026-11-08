@@ -1,0 +1,68 @@
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+import numpy as np
+
+from chess_reinforce.environment.encoding import NUM_ACTIONS, NUM_PLANES
+from chess_reinforce.training.self_play_mcts import Sample
+
+
+@dataclass(frozen=True)
+class Batch:
+    planes: np.ndarray  # (B, NUM_PLANES, 8, 8) float32
+    pi: np.ndarray  # (B, NUM_ACTIONS) float32, MCTS visit shares
+    mask: np.ndarray  # (B, NUM_ACTIONS) bool, legal moves
+    z: np.ndarray  # (B,) float32, game result from the side to move's view
+
+    def __len__(self) -> int:
+        return len(self.z)
+
+
+class ReplayBuffer:
+    def __init__(self, capacity: int) -> None:
+        if capacity <= 0:
+            raise ValueError(f"capacity must be positive, got {capacity}")
+
+        self._capacity = capacity
+        self._items: list[Sample] = []
+        self._next: int = 0
+        self.total_added = 0
+
+    @property
+    def capacity(self) -> int:
+        return self._capacity
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def add(self, sample: Sample) -> None:
+        if len(self._items) < self._capacity:
+            self._items.append(sample)
+        else:
+            self._items[self._next] = sample
+
+        self._next = (self._next + 1) % self._capacity
+        self.total_added += 1
+
+    def extend(self, samples: Iterable[Sample]) -> None:
+        for sample in samples:
+            self.add(sample)
+
+    def sample_batch(self, batch_size: int, rng: np.random.Generator) -> Batch:
+        if not 0 < batch_size <= len(self):
+            raise ValueError(f"batch_size must be in [1, {len(self)}], got {batch_size}")
+
+        rows = rng.choice(len(self), size=batch_size, replace=False)
+        planes = np.empty((batch_size, NUM_PLANES, 8, 8), dtype=np.float32)
+        pi = np.zeros((batch_size, NUM_ACTIONS), dtype=np.float32)
+        mask = np.zeros((batch_size, NUM_ACTIONS), dtype=bool)
+        z = np.empty(batch_size, dtype=np.float32)
+
+        for row, i in enumerate(rows):
+            sample = self._items[i]
+            planes[row] = sample.planes
+            pi[row, sample.legal_indices] = sample.legal_pi
+            mask[row, sample.legal_indices] = True
+            z[row] = sample.z
+
+        return Batch(planes, pi, mask, z)

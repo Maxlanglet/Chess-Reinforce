@@ -1,6 +1,8 @@
 import argparse
+from pathlib import Path
 from typing import get_origin
 
+from chess_reinforce.training.alphazero_config import AlphaZeroConfig, load_config
 from chess_reinforce.training.training_config import TrainConfig
 
 
@@ -19,3 +21,12 @@ def parse_config[ConfigT: TrainConfig](config_class: type[ConfigT], description:
         )
     overrides = {name: value for name, value in vars(parser.parse_args()).items() if value is not None}
     return config_class(**overrides)
+
+
+def parse_alphazero_args(description: str | None) -> tuple[AlphaZeroConfig, Path]:
+    """A TOML config file, plus optional --set section.key=value overrides."""
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("config", type=Path, help="TOML experiment config, e.g. configs/alphazero_small.toml")
+    parser.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE", help="e.g. --set learner.learning_rate=3e-4")
+    args = parser.parse_args()
+    return load_config(args.config, args.overrides), args.config

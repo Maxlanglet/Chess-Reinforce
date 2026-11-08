@@ -6,7 +6,7 @@ import numpy as np
 
 from chess_reinforce.algorithms.evaluator import Evaluator
 from chess_reinforce.algorithms.mcts_config import MCTSConfig
-from chess_reinforce.environment.encoding import NUM_ACTIONS, move_to_index
+from chess_reinforce.environment.encoding import move_to_index
 
 
 @dataclass(slots=True)
@@ -47,18 +47,23 @@ def select_child(node: MCTSNode, c_puct: float) -> tuple[chess.Move, MCTSNode]:
     return max(node.children.items(), key=lambda item: puct_score(item[1], sqrt_n, c_puct))
 
 
-def terminal_value(board: chess.Board) -> float | None:
+def terminal_value(board: chess.Board, draw_value: float = 0.0) -> float | None:
     outcome = board.outcome(claim_draw=True)
     if outcome is None:
         return None
     if outcome.winner is None:
-        return 0.0
+        return draw_value
 
     return 1.0 if outcome.winner == board.turn else -1.0
 
 
-def evaluate_leaf(node: MCTSNode, board: chess.Board, evaluator: Evaluator) -> float:  # Side to move's view
-    value = terminal_value(board)
+def draw_value_for(board: chess.Board, root_color: chess.Color, contempt: float) -> float:
+    """The root player dislikes draws (-contempt) and assumes its opponent welcomes them (+contempt): still zero-sum."""
+    return -contempt if board.turn == root_color else contempt
+
+
+def evaluate_leaf(node: MCTSNode, board: chess.Board, evaluator: Evaluator, draw_value: float = 0.0) -> float:  # Side to move's view
+    value = terminal_value(board, draw_value)
     if value is not None:
         return value
 
@@ -73,9 +78,10 @@ def expand(node: MCTSNode, priors: dict[chess.Move, float]) -> None:
 
 
 # TODO: Could optimize by copying the board rather than pushing and popping, beware of the board.copy(stack=False) which loses the move history
-def simulate(root: MCTSNode, board: chess.Board, evaluator: Evaluator, c_puct: float) -> None:
+def simulate(root: MCTSNode, board: chess.Board, evaluator: Evaluator, c_puct: float, contempt: float = 0.0) -> None:
     node: MCTSNode = root
     path: list[MCTSNode] = [root]
+    root_color = board.turn
 
     pushed = 0
     try:
@@ -84,7 +90,7 @@ def simulate(root: MCTSNode, board: chess.Board, evaluator: Evaluator, c_puct: f
             board.push(move)
             pushed += 1
             path.append(node)
-        value = evaluate_leaf(node, board, evaluator)
+        value = evaluate_leaf(node, board, evaluator, draw_value_for(board, root_color, contempt))
         backup(path, value)
     finally:
         for _ in range(pushed):
@@ -133,19 +139,16 @@ class MCTS:
 
         # simulation 2 to N
         for _ in range(self._config.num_simulations - 1):
-            simulate(root, board, self._evaluator, self._config.c_puct)
+            simulate(root, board, self._evaluator, self._config.c_puct, self._config.draw_contempt)
 
         return root
 
-    def policy_target(self, root: MCTSNode, board: chess.Board) -> np.ndarray:
+    def policy_target(self, root: MCTSNode, board: chess.Board) -> tuple[np.ndarray, np.ndarray]:
         _check_has_visits(root)
-        pi = np.zeros(NUM_ACTIONS, dtype=np.float32)
-        for move, child in root.children.items():
-            slot = move_to_index(move, board.turn)
-            pi[slot] = child.visit_count
+        indices = np.array([move_to_index(move, board.turn) for move in root.children], dtype=np.int16)
+        visits = np.array([child.visit_count for child in root.children.values()], dtype=np.float32)
 
-        pi /= pi.sum()
-        return pi
+        return indices, visits / visits.sum()
 
     def select_move(self, root: MCTSNode, temperature: float) -> chess.Move:
         _check_has_visits(root)

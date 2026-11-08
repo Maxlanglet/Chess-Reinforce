@@ -1,11 +1,12 @@
 import chess
 import pytest
+import numpy as np
 
 from chess_reinforce.algorithms.evaluator import UniformEvaluator
 from chess_reinforce.algorithms.mcts import MCTS
 from chess_reinforce.algorithms.mcts_config import MCTSConfig
 from chess_reinforce.algorithms.reinforce import outcome_for_agent
-from chess_reinforce.environment.encoding import encode_board, legal_mask
+from chess_reinforce.environment.encoding import NUM_ACTIONS, encode_board, legal_mask
 from chess_reinforce.training.self_play_mcts import play_self_play_game
 
 WHITE_MATES_IN_ONE = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
@@ -47,7 +48,9 @@ def test_samples_describe_the_position_before_each_move() -> None:
     board = game.record.initial_board()
 
     for move, sample in zip(game.record.moves, game.samples, strict=True):
+        recorded = np.zeros(NUM_ACTIONS, dtype=bool)
+        recorded[sample.legal_indices] = True
         assert (sample.planes == encode_board(board)).all()
+        assert (recorded == legal_mask(board)).all()
         assert sample.pi.sum() == pytest.approx(1.0)
-        assert not sample.pi[~legal_mask(board)].any()
         board.push(move)

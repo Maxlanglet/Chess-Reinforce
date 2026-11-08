@@ -4,6 +4,7 @@ import chess
 import numpy as np
 import pytest
 
+from chess_reinforce.algorithms.mcts import draw_value_for
 from chess_reinforce.algorithms.evaluator import Evaluator, UniformEvaluator
 from chess_reinforce.algorithms.mcts import (
     MCTS,
@@ -18,7 +19,7 @@ from chess_reinforce.algorithms.mcts import (
     terminal_value,
 )
 from chess_reinforce.algorithms.mcts_config import MCTSConfig
-from chess_reinforce.environment.encoding import index_to_move, legal_mask, move_to_index
+from chess_reinforce.environment.encoding import dense_policy, index_to_move, legal_mask, move_to_index
 
 WHITE_MATES_IN_ONE = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"  # Qxf7#
 BLACK_MATES_IN_ONE = "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"  # Qh4#
@@ -26,6 +27,7 @@ BLACK_MUST_DEFEND_F7 = "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b K
 WHITE_IS_MATED = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"
 STALEMATE = "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"
 BARE_KINGS = "8/8/8/4k3/8/8/8/4K3 w - - 0 1"
+STALEMATE_AVAILABLE = "k7/8/2Q5/8/8/8/8/7K w - - 0 1"  # Qb6 or Qc7 stalemates the black king
 
 
 class FailingEvaluator:
@@ -277,7 +279,7 @@ def test_search_is_reproducible_with_a_seed() -> None:
 @pytest.mark.parametrize(("fen", "mate"), [(WHITE_MATES_IN_ONE, "h5f7"), (BLACK_MATES_IN_ONE, "d8h4")])
 def test_policy_target_uses_the_side_to_moves_indices(fen: str, mate: str) -> None:
     mcts, root, board = search(fen)
-    pi = mcts.policy_target(root, board)
+    pi = dense_policy(*mcts.policy_target(root, board))
 
     assert pi.sum() == pytest.approx(1.0)
     assert not pi[~legal_mask(board)].any()
@@ -324,3 +326,27 @@ def test_root_value_is_positive_when_the_side_to_move_mates() -> None:
 def test_config_rejects_a_single_simulation() -> None:
     with pytest.raises(ValueError):
         MCTSConfig(num_simulations=1)
+
+
+@pytest.mark.parametrize(("contempt", "expected"), [(0.0, 0.0), (0.5, -0.5)])
+def test_contempt_makes_stalemate_unattractive_for_the_root_player(contempt: float, expected: float) -> None:
+    board = chess.Board(STALEMATE_AVAILABLE)
+    mcts = MCTS(UniformEvaluator(), MCTSConfig(num_simulations=300, draw_contempt=contempt), seed=0)
+    root = mcts.search(board)
+
+    for uci in ("c6b6", "c6c7"):
+        assert root.children[chess.Move.from_uci(uci)].q == pytest.approx(expected)  # stored from the mover's (White's) view
+
+
+def test_contempt_does_not_change_the_most_visited_move_without_draws() -> None:
+    board = chess.Board(WHITE_MATES_IN_ONE)
+    mcts = MCTS(UniformEvaluator(), MCTSConfig(num_simulations=200, draw_contempt=0.3, dirichlet_epsilon=0.0), seed=0)
+    root = mcts.search(board)
+
+    assert mcts.select_move(root, temperature=0) == chess.Move.from_uci("h5f7")
+
+
+def test_draw_value_is_zero_sum_around_the_root() -> None:
+    board = chess.Board()
+    assert draw_value_for(board, chess.WHITE, 0.2) == -0.2  # the root player is to move
+    assert draw_value_for(board, chess.BLACK, 0.2) == 0.2  # the opponent is to move

@@ -37,8 +37,7 @@ class MatchResult:
         return (self.wins + 0.5 * (self.draws + self.unfinished)) / self.games
 
     def add(self, record: GameRecord, agent_is_white: bool) -> None:
-        reason = record.outcome.termination.name.lower() if record.outcome else "max_plies"
-        self.terminations[reason] = self.terminations.get(reason, 0) + 1
+        self.terminations[record.termination] = self.terminations.get(record.termination, 0) + 1
         match record.result:
             case "1/2-1/2":
                 self.draws += 1

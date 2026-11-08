@@ -6,15 +6,30 @@ import numpy as np
 from chess_reinforce.algorithms.mcts import MCTS
 from chess_reinforce.algorithms.reinforce import outcome_for_agent
 from chess_reinforce.environment.chess_env import ChessEnvironment
-from chess_reinforce.environment.encoding import encode_board
+from chess_reinforce.environment.encoding import dense_policy, encode_board
 from chess_reinforce.game import GameRecord
 
 
 @dataclass(frozen=True)
 class Sample:
     planes: np.ndarray  # (NUM_PLANES, 8, 8), the position before the move
-    pi: np.ndarray  # (NUM_ACTIONS,), root visit shares for that position
+    legal_indices: np.ndarray  # (k,) int16, policy slot of every legal move
+    legal_pi: np.ndarray  # (NUM_ACTIONS,), root visit shares for that position
     z: float  # game result from the side to move's view; 0 for draws and truncated games
+
+    def __post_init__(self) -> None:
+        if self.legal_indices.ndim != 1 or self.legal_indices.shape != self.legal_pi.shape:
+            raise ValueError(f"legal_indices {self.legal_indices.shape} and legal_pi {self.legal_pi.shape} must be matching 1-D arrays")
+        if len(np.unique(self.legal_indices)) != len(self.legal_indices):
+            raise ValueError("legal_indices contains duplicate policy slots")
+        if not np.isclose(self.legal_pi.sum(), 1.0, atol=1e-4):
+            raise ValueError(f"legal_pi must sum to 1, got {self.legal_pi.sum()}")
+        if not -1.0 <= self.z <= 1.0:
+            raise ValueError(f"z must be in [-1, 1], got {self.z}")
+
+    @property
+    def pi(self) -> np.ndarray:
+        return dense_policy(self.legal_indices, self.legal_pi)
 
 
 @dataclass(frozen=True)
@@ -33,12 +48,13 @@ def play_self_play_game(
     board = env.reset(start_fen)
     outcome = board.outcome(claim_draw=True)
 
-    pending: list[tuple[np.ndarray, np.ndarray, chess.Color]] = []
+    pending: list[tuple[np.ndarray, np.ndarray, np.ndarray, chess.Color]] = []
     moves: list[chess.Move] = []
 
     while not env.is_over:
         root = mcts.search(board, add_noise=True)
-        pending.append((encode_board(board), mcts.policy_target(root, board), board.turn))
+        indices, shares = mcts.policy_target(root, board)
+        pending.append((encode_board(board), indices, shares, board.turn))
 
         temperature = 1.0 if len(moves) < sampling_plies else 0.0
         move = mcts.select_move(root, temperature)
@@ -48,5 +64,5 @@ def play_self_play_game(
         outcome = step.info["outcome"]
 
     record = GameRecord(moves=tuple(moves), outcome=outcome, truncated=env.is_truncated, start_fen=start_fen)
-    samples = [Sample(planes, pi, outcome_for_agent(record, turn)) for planes, pi, turn in pending]
+    samples = [Sample(planes, indices, shares, outcome_for_agent(record, turn)) for planes, indices, shares, turn in pending]
     return SelfPlayGame(record=record, samples=samples)

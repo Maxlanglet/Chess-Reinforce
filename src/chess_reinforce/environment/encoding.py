@@ -199,6 +199,12 @@ def legal_mask(board: chess.Board) -> np.ndarray:
     return mask
 
 
+def dense_policy(indices: np.ndarray, probs: np.ndarray) -> np.ndarray:
+    pi = np.zeros(NUM_ACTIONS, dtype=np.float32)
+    pi[indices] = probs
+    return pi
+
+
 def _mirror_move(move: chess.Move) -> chess.Move:
     return chess.Move(
         chess.square_mirror(move.from_square),

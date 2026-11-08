@@ -34,14 +34,19 @@ def load_initial_weights(session: TrainingSession, checkpoint: Path) -> None:
     session.network.load_state_dict(state["network"])
 
 
-def create_session(config: TrainConfig, model_name: str) -> TrainingSession:
+def make_run_dir(output_dir: Path) -> Path:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    run_dir = config.output_dir / stamp
+    run_dir = output_dir / stamp
     suffix = 1
     while run_dir.exists():  # two runs started within the same second
-        run_dir = config.output_dir / f"{stamp}-{suffix}"
+        run_dir = output_dir / f"{stamp}-{suffix}"
         suffix += 1
     run_dir.mkdir(parents=True)
+    return run_dir
+
+
+def create_session(config: TrainConfig, model_name: str) -> TrainingSession:
+    run_dir = make_run_dir(config.output_dir)
     (run_dir / "config.json").write_text(config.model_dump_json(indent=2))
 
     torch.manual_seed(config.seed)  # before building the network: the initial weights are random

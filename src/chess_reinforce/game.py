@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 import chess
+import chess.pgn
 
 from chess_reinforce.agents.base import Agent
 from chess_reinforce.environment.chess_env import DEFAULT_MAX_PLIES, ChessEnvironment
@@ -24,8 +25,28 @@ class GameRecord:
     def num_plies(self) -> int:
         return len(self.moves)
 
+    @property
+    def termination(self) -> str:
+        return self.outcome.termination.name.lower() if self.outcome else "max_plies"
+
     def initial_board(self) -> chess.Board:
         return chess.Board() if self.start_fen is None else chess.Board(self.start_fen)
+
+
+def record_to_pgn(record: GameRecord, white: str = "?", black: str = "?", opening: tuple[chess.Move, ...] = ()) -> chess.pgn.Game:
+    """``opening``: random moves played before ``record.start_fen``, kept in the PGN so it starts from the initial position."""
+    pgn = chess.pgn.Game()
+    if not opening:
+        pgn.setup(record.initial_board())  # adds FEN/SetUp headers only for a non-standard start
+    pgn.headers.update(White=white, Black=black, Result=record.result)
+    node: chess.pgn.GameNode = pgn
+    for move in opening:
+        node = node.add_variation(move)
+    if opening:
+        node.comment = "end of random opening"
+    for move in record.moves:
+        node = node.add_variation(move)
+    return pgn
 
 
 def play_game(

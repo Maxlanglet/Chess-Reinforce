@@ -28,6 +28,7 @@ from loguru import logger
 from chess_reinforce.agents.factory import AGENT_SPEC_HELP, build_agent
 from chess_reinforce.config import get_settings
 from chess_reinforce.evaluation.match import PlayedGame, play_match
+from chess_reinforce.game import record_to_pgn
 
 
 def parse_args() -> argparse.Namespace:
@@ -54,18 +55,7 @@ def label(spec: str) -> str:
 
 
 def to_pgn(game: PlayedGame) -> chess.pgn.Game:
-    pgn = chess.pgn.Game()
-    if not game.opening:
-        pgn.setup(game.record.initial_board())  # adds FEN/SetUp headers only for a non-standard start
-    pgn.headers.update(White=game.white, Black=game.black, Result=game.record.result)
-    node: chess.pgn.GameNode = pgn
-    for move in game.opening:
-        node = node.add_variation(move)
-    if game.opening:
-        node.comment = "end of random opening"
-    for move in game.record.moves:
-        node = node.add_variation(move)
-    return pgn
+    return record_to_pgn(game.record, game.white, game.black, game.opening)
 
 
 def save_results(output_dir: Path, summary: dict[str, Any], games: list[PlayedGame], save_pgn: bool) -> Path:

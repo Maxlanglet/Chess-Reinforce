@@ -38,10 +38,12 @@ def load_policy_network(checkpoint: Path, device: torch.device) -> PolicyModel:
     """Rebuild the network from the run's config.json and load the checkpoint weights.
     Checkpoints saved before the "model" key existed are REINFORCE policy networks.
     """
-    config = TrainConfig.model_validate_json((checkpoint.parent / "config.json").read_text())
     state = torch.load(checkpoint, map_location=device, weights_only=True)
-    network_class = MODEL_CLASSES[state.get("model", "policy")]
-    network = network_class(channels=config.channels, num_layers=config.num_layers)
+    if "network_config" in state:
+        network = MODEL_CLASSES[state["model"]](**state["network_config"])
+    else:
+        config = TrainConfig.model_validate_json((checkpoint.parent / "config.json").read_text())
+        network = MODEL_CLASSES[state.get("model", "policy")](channels=config.channels, num_layers=config.num_layers)
     network.load_state_dict(state["network"])
     return network.to(device).eval()
 

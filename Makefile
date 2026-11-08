@@ -1,7 +1,18 @@
-.PHONY: test lint format train train-smoke tensorboard train-ppo play train-self-play
+.PHONY: test lint format train train-smoke tensorboard train-ppo play train-self-play train-alphazero profile profile-flame
 
 RUNS_DIR ?= runs
 ARGS ?=
+CONFIG ?= configs/alphazero_small.toml
+
+train-alphazero:
+	uv run python scripts/train_alphazero.py $(CONFIG) $(ARGS)
+
+profile:
+	uv run python scripts/profile_self_play.py $(CONFIG) $(ARGS)
+
+profile-flame:
+	mkdir -p results/profile
+	uv run py-spy record --rate 250 --output results/profile/flame.svg -- python scripts/profile_self_play.py $(CONFIG) --no-breakdown $(ARGS)
 
 test:
 	uv run pytest -q

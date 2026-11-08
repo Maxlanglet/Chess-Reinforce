@@ -1,0 +1,46 @@
+# Small AlphaZero run: aims for visible learning on one GPU overnight, not strength.
+# Top-level keys must come before the first [section], or they belong to that section.
+
+iterations = 200
+steps_per_iteration = 80     # about 4 passes over each new sample: 32 games x ~150 plies x 4 / 256
+checkpoint_every = 1
+seed = 0
+output_dir = "runs/alphazero"
+# init_checkpoint = "runs/.../checkpoint_0100.pt"   # warm start; must be an alpha_zero network
+
+[network]
+channels = 64
+num_layers = 6
+
+[mcts]
+num_simulations = 100
+c_puct = 1.5
+dirichlet_alpha = 0.3
+dirichlet_epsilon = 0.25
+draw_contempt = 0.1
+
+[self_play]
+games_per_iteration = 32
+max_plies = 300
+sampling_plies = 30
+
+[buffer]
+capacity = 100_000           # about 20 iterations of games, ~550 MB with float32 planes
+min_size = 4_096
+
+[learner]
+batch_size = 256
+learning_rate = 1e-3
+weight_decay = 1e-4
+max_grad_norm = 1.0
+value_coef = 1.0
+warmup_steps = 200
+min_lr_ratio = 0.05
+
+[evaluation]
+every = 2
+pairs = 20                   # 40 games, both colours
+gate_threshold = 0.55
+num_simulations = 100
+opening_plies = 4
+baseline_pairs = 5

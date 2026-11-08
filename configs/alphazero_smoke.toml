@@ -1,0 +1,33 @@
+# Smoke test: checks that every stage of the loop runs. Learns nothing.
+
+iterations = 2
+steps_per_iteration = 3
+output_dir = "runs/smoke_alphazero"
+
+[network]
+channels = 8
+num_layers = 1
+
+[mcts]
+num_simulations = 8
+draw_contempt = 0.0
+
+[self_play]
+games_per_iteration = 2
+max_plies = 20
+sampling_plies = 4
+
+[buffer]
+capacity = 200
+min_size = 16
+
+[learner]
+batch_size = 16
+warmup_steps = 1
+
+[evaluation]
+every = 1
+pairs = 1
+num_simulations = 8
+opening_plies = 2
+baseline_pairs = 1

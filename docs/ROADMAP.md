@@ -25,8 +25,8 @@ Rules for the whole project:
 | 5   | Actor-Critic and PPO                 | Done   |
 | 6   | Self-play infrastructure             | Done   |
 | 7   | Residual policy/value network        | Done   |
-| 8   | Monte Carlo Tree Search (PUCT)       | Next   |
-| 9   | AlphaZero training pipeline          |        |
+| 8   | Monte Carlo Tree Search (PUCT)       | Done   |
+| 9   | AlphaZero training pipeline          | Next   |
 | 10  | Optimisation (batching, parallelism) |        |
 | 11  | Evaluation and Elo                   |        |
 
@@ -181,8 +181,8 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 **Files:** `training/self_play.py`, `training/replay_buffer.py`
 
 - [x] Both sides use the current model
-- [ ] Store `(state, policy_target, value_target)` with z_t from the perspective of the side to move
-- [ ] Test: in a won game, positions where the winner was to move get +1, the others −1
+- [x] Store `(state, policy_target, value_target)` with z_t from the perspective of the side to move (`Sample` in `training/self_play_mcts.py`, Phase 8)
+- [x] Test: in a won game, positions where the winner was to move get +1, the others −1 (`tests/unit/test_self_play_mcts.py`)
 - [ ] Bounded replay buffer with random sampling
 - [x] Opponent pool of earlier checkpoints
 - [x] Save games as PGN for inspection
@@ -225,40 +225,43 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 8: Monte Carlo Tree Search (PUCT) (next)
+## Phase 8: Monte Carlo Tree Search (PUCT) (done)
 
-**File:** `algorithms/mcts.py`
+**Files:** `algorithms/mcts.py`, `algorithms/mcts_config.py`, `algorithms/evaluator.py`, `agents/mcts_agent.py`, `training/self_play_mcts.py`
 
-- [ ] `MCTSNode`: prior, visit count, value sum, children
-- [ ] Selection with PUCT: Q + c_{puct} P \frac{\sqrt{\sum N}}{1 + N}
-- [ ] Expansion with the network's priors (legal moves only)
-- [ ] Backpropagation that **flips the sign at every level**
-- [ ] Dirichlet noise at the root; temperature for move selection
-- [ ] `MCTSAgent` implements the `Agent` protocol
-- [ ] Tests: it finds mate in one; it never selects an illegal move; the value signs alternate correctly
-- [ ] Re-check the Phase 6 draw drift: does the MCTS agent convert won positions against `RandomAgent` (score near 100%, few stalemates or fifty-move draws)?
-- [ ] `docs/08_mcts.md`
-
-
-
-Note: first play urgency (FPU) in case the model takes too much time exploring the lost positions
+- [x] `MCTSNode`: prior, visit count, value sum, children
+- [x] Selection with PUCT: Q + c_{puct} P \frac{\sqrt{N_{parent}}}{1 + N}
+- [x] Expansion with the network's priors (legal moves only), behind an `Evaluator` protocol (`NetworkEvaluator`, `UniformEvaluator`)
+- [x] Exact values at terminal positions, with the environment's rules (`claim_draw=True`)
+- [x] Backpropagation that **flips the sign at every level**
+- [x] Dirichlet noise at the root; temperature for move selection; π from the visit counts
+- [x] `MCTSAgent` implements the `Agent` protocol; `mcts:<checkpoint.pt>[@simulations]` and `mcts-uniform[:simulations]` in `build_agent`
+- [x] Self-play game that records `(planes, π, z)` per position (`play_self_play_game`)
+- [x] Tests: it finds mate in one; it never selects an illegal move; the value signs alternate correctly
+- [x] Re-check the Phase 6 draw drift: does the MCTS agent convert won positions against `RandomAgent` (score near 100%, few stalemates or fifty-move draws)? (see `docs/08_mcts.md`)
+- [x] `docs/08_mcts.md`
+- [ ] Optional: first play urgency (FPU), if the search spends too many visits on unexplored moves in lost positions
+- [ ] Optional: remove the mate-in-one test duplicated in `tests/unit/test_evaluator.py`
 
 ---
 
 
 
-## Phase 9: AlphaZero training pipeline
+## Phase 9: AlphaZero training pipeline (next)
 
-**File:** `training/trainer.py`
+**Files:** `training/trainer.py`, `training/learner.py`, `training/replay_buffer.py`, `training/gating.py`, `training/alphazero_config.py`, `algorithms/alphazero_loss.py`
 
-- [ ] Loop: self-play with MCTS → replay buffer → train → checkpoint → evaluate
-- [ ] Loss: -\pi^T \log p + \lambda (z - v)^2 + c\theta^2
-- [ ] `value_targets`, the sign test ("winner-to-move positions get +1"), and the replay buffer.
-- [ ] AdamW, learning-rate schedule, gradient clipping
-- [ ] A new checkpoint replaces the old one only if it wins its evaluation match
-- [ ] Watch the draw rate in self-play (Phase 6 known issue); if it keeps rising, try a draw penalty in the value target z
-- [ ] Experiment configs in files (YAML or TOML), saved next to each run's results
-- [ ] `docs/09_alphazero.md`
+- [x] Loop: self-play with MCTS → replay buffer → train → checkpoint → evaluate
+- [x] Loss: -\pi^T \log p + \lambda (z - v)^2, weight decay in AdamW (the `0 · log(0)` NaN is masked after the log-softmax)
+- [x] Value targets and the sign test ("winner-to-move positions get +1"), done in Phase 8
+- [x] Bounded replay buffer of `Sample`s, with π stored sparsely (a dense π is 18.7 KB, about 80% of a sample)
+- [x] AdamW, learning-rate schedule, gradient clipping
+- [x] A new checkpoint replaces the old one only if it wins its evaluation match (`evaluation.gating`)
+- [x] Watch the draw rate in self-play (Phase 6 known issue): it rose to about 60% by iteration 4; draw contempt in the search (`mcts.draw_contempt`), relative to the root player
+- [x] Experiment configs in files (TOML), saved next to each run's results
+- [x] `docs/09_alphazero.md`
+- [ ] A full run with gating and contempt: draw rate, promotions, scores against random and material
+- [ ] Optional: a less noisy gate (more pairs or SPRT); 40 games give a standard deviation of about 0.056 on the score
 
 **Reading:** Silver et al., *A general reinforcement learning algorithm that masters chess, shogi, and Go through self-play* (Science, 2018).
 

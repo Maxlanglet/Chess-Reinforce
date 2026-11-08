@@ -1,0 +1,186 @@
+from pathlib import Path
+
+import chess
+import pytest
+import torch
+
+from chess_reinforce.agents.factory import build_agent
+from chess_reinforce.game import GameRecord
+from chess_reinforce.training.alphazero_config import AlphaZeroConfig, load_config
+from chess_reinforce.training.trainer import SelfPlayStats, build_network, game_seed, train
+from chess_reinforce.evaluation.match import MatchResult
+from chess_reinforce.training import trainer
+from chess_reinforce.training.gating import EvaluationReport
+
+CPU = torch.device("cpu")
+
+SMOKE = """
+iterations = 2
+steps_per_iteration = 2
+
+[network]
+channels = 8
+num_layers = 1
+
+[mcts]
+num_simulations = 4
+
+[self_play]
+games_per_iteration = 2
+max_plies = 12
+sampling_plies = 4
+
+[buffer]
+capacity = 100
+min_size = 8
+
+[learner]
+batch_size = 8
+warmup_steps = 1
+
+[evaluation]
+every = 1
+pairs = 1
+num_simulations = 4
+opening_plies = 2
+baseline_pairs = 1
+"""
+
+
+def smoke(tmp_path: Path, *overrides: str) -> tuple[AlphaZeroConfig, Path]:
+    source = tmp_path / "smoke.toml"
+    source.write_text(SMOKE)
+    return load_config(source, [f'output_dir="{(tmp_path / "runs").as_posix()}"', *overrides]), source
+
+
+def load(path: Path) -> dict:
+    return torch.load(path, map_location=CPU, weights_only=True)
+
+
+# End to end
+
+
+def test_smoke_run_writes_everything(tmp_path: Path) -> None:
+    run_dir = train(*smoke(tmp_path), device=CPU)
+
+    assert (run_dir / "config.toml").exists()
+    assert (run_dir / "config.resolved.json").exists()
+    assert (run_dir / "games" / "iteration_0001.pgn").read_text().count("[Event ") == 2
+    assert any(run_dir.glob("events.out.tfevents*"))
+    assert load(run_dir / "checkpoint_0002.pt")["steps_done"] == 4  # 2 iterations x 2 steps
+
+
+def test_checkpoint_plays_as_an_mcts_agent(tmp_path: Path) -> None:
+    run_dir = train(*smoke(tmp_path), device=CPU)
+    agent = build_agent(f"mcts:{run_dir / 'checkpoint_0002.pt'}@4", seed=0, device=CPU)
+    board = chess.Board()
+
+    assert agent.select_action(board) in board.legal_moves
+
+
+def test_no_training_until_the_buffer_reaches_min_size(tmp_path: Path) -> None:
+    run_dir = train(*smoke(tmp_path, "buffer.min_size=100"), device=CPU)  # 2 iterations x 2 games x <= 12 plies < 100
+
+    assert load(run_dir / "checkpoint_0002.pt")["steps_done"] == 0
+
+
+def test_warm_start_loads_the_checkpoint_weights(tmp_path: Path) -> None:
+    run_dir = train(*smoke(tmp_path), device=CPU)
+    checkpoint = run_dir / "checkpoint_0002.pt"
+    config, _ = smoke(tmp_path, f'init_checkpoint="{checkpoint.as_posix()}"', "seed=123")
+
+    network = build_network(config, CPU)
+
+    saved = load(checkpoint)["network"]
+    assert all(torch.equal(saved[name], value) for name, value in network.state_dict().items())
+
+
+# Self-play statistics
+
+
+def record(outcome: chess.Outcome | None, plies: int = 10) -> GameRecord:
+    return GameRecord(moves=(chess.Move.null(),) * plies, outcome=outcome, truncated=outcome is None)
+
+
+def test_self_play_stats_count_results_and_endings() -> None:
+    records = [
+        record(chess.Outcome(chess.Termination.CHECKMATE, chess.WHITE)),
+        record(chess.Outcome(chess.Termination.STALEMATE, None)),
+        record(chess.Outcome(chess.Termination.THREEFOLD_REPETITION, None)),
+        record(None, plies=30),
+    ]
+
+    stats = SelfPlayStats.from_records(records, seconds=2.0)
+    metrics = stats.as_metrics()
+
+    assert (stats.white_wins, stats.black_wins, stats.draws, stats.unfinished) == (1, 0, 2, 1)
+    assert stats.draw_rate == pytest.approx(0.5)
+    assert stats.zero_z_rate == pytest.approx(0.75)
+    assert metrics["self_play/game_length"] == pytest.approx(15.0)
+    assert metrics["self_play/end/checkmate"] == 1.0
+    assert metrics["self_play/end/max_plies"] == 1.0
+    assert metrics["self_play/end/fifty_moves"] == 0.0  # logged even when absent
+
+
+def test_game_seeds_are_reproducible_and_distinct() -> None:
+    seeds = [game_seed(0, iteration, game) for iteration in range(3) for game in range(50)]
+
+    assert len(set(seeds)) == len(seeds)
+    assert seeds == [game_seed(0, iteration, game) for iteration in range(3) for game in range(50)]
+    assert game_seed(1, 0, 0) != game_seed(0, 0, 1000)
+
+
+def fixed_result(wins: int, losses: int):
+    def evaluate(candidate, best, config, seed) -> EvaluationReport:
+        return EvaluationReport(gate=MatchResult("candidate", "best", wins=wins, losses=losses))
+
+    return evaluate
+
+
+def same_weights(a: dict, b: dict) -> bool:
+    return all(torch.equal(a[name], b[name]) for name in a)
+
+
+def test_winning_candidate_becomes_best(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=2, losses=0))
+    run_dir = train(*smoke(tmp_path), device=CPU)
+
+    best = load(run_dir / "best.pt")
+    assert best["iteration"] == 2
+    assert same_weights(best["network"], load(run_dir / "checkpoint_0002.pt")["network"])
+
+
+def test_losing_candidate_leaves_best_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=0, losses=2))
+    config, source = smoke(tmp_path)
+    run_dir = train(config, source, device=CPU)
+
+    best = load(run_dir / "best.pt")
+    assert best["iteration"] == 0
+    assert same_weights(best["network"], build_network(config, CPU).state_dict())  # the initial weights
+    assert load(run_dir / "checkpoint_0002.pt")["steps_done"] == 4  # the candidate kept training
+
+
+def test_self_play_uses_best_not_the_candidate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=0, losses=2))
+    players = []
+    original = trainer.run_self_play
+
+    def spy(network, config, iteration):
+        players.append(network)
+        return original(network, config, iteration)
+
+    monkeypatch.setattr(trainer, "run_self_play", spy)
+    config, source = smoke(tmp_path)
+    train(config, source, device=CPU)
+
+    initial = build_network(config, CPU).state_dict()
+    assert all(player is players[0] for player in players)
+    assert same_weights(players[0].state_dict(), initial)  # never promoted, so never trained
+
+
+def test_evaluation_games_are_saved(tmp_path: Path) -> None:
+    run_dir = train(*smoke(tmp_path), device=CPU)
+
+    assert (run_dir / "best.pt").exists()
+    assert (run_dir / "games" / "eval_0001.pgn").read_text().count("[Event ") == 2 + 2 * 2  # gate pair + 2 baseline pairs
