@@ -84,7 +84,7 @@ class SelfPlayStats:
             "self_play/draws": float(self.draws),
             "self_play/unfinished": float(self.unfinished),
             "self_play/draw_rate": self.draw_rate,
-            "self_play/zero_z_rate": self.zero_z_rate,
+            "self_play/unscored_rate": self.zero_z_rate,
             "self_play/game_length": self.plies / self.games,
             "time/self_play_seconds": self.seconds,
             "time/plies_per_second": self.plies / self.seconds if self.seconds > 0 else 0.0,
@@ -150,7 +150,15 @@ def run_self_play(network: AlphaZeroNetwork, config: AlphaZeroConfig, iteration:
     network.eval()
     evaluator = NetworkEvaluator(network)
     searches = [MCTS(evaluator, config.mcts, seed=seed) for seed in seeds]
-    games = play_self_play_games(searches, evaluator, config.self_play.max_plies, config.self_play.sampling_plies)
+    games = play_self_play_games(
+        searches,
+        evaluator,
+        config.self_play.max_plies,
+        config.self_play.sampling_plies,
+        q_weight=config.self_play.q_weight,
+        truncation_scale=config.self_play.truncation_scale,
+    )
+
     return games, evaluator.boards / evaluator.calls
 
 
@@ -261,7 +269,8 @@ def train(config: AlphaZeroConfig, source: Path, device: torch.device | None = N
         with SelfPlayPool(config, device) if config.self_play.workers > 1 else nullcontext() as pool:
             for iteration in range(config.iterations):
                 iteration_start = time.perf_counter()
-                stats, metrics = run_iteration(iteration, best, learner, buffer, rng, config, run_dir, pool)
+                player = best if config.evaluation.gating else network
+                stats, metrics = run_iteration(iteration, player, learner, buffer, rng, config, run_dir, pool)
                 iterations_done = iteration + 1
                 now = time.perf_counter()
                 timing = describe_time(now - iteration_start, now - training_start, iterations_done, config.iterations)

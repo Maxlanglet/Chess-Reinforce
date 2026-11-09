@@ -28,6 +28,8 @@ class SelfPlayGamesConfig(BaseModel):
     max_plies: int = Field(default=300, ge=1)
     sampling_plies: int = Field(default=30, ge=0)  # temperature 1 for this many plies, then the most visited move
     workers: int = Field(default=1, ge=1)
+    q_weight: float = Field(default=0.0, ge=0, le=1)  # value target = (1 - w) * game result + w * root search value
+    truncation_scale: float | None = Field(default=None, gt=0)  # cut games: z = tanh(material / scale); None keeps 0
 
     @model_validator(mode="after")
     def check_num_workers(self) -> "SelfPlayGamesConfig":

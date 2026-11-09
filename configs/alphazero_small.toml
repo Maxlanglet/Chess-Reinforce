@@ -3,7 +3,7 @@
 
 iterations = 200
 steps_per_iteration = 320     # about 4 passes over each new sample: 32 games x ~150 plies x 4 / 256
-checkpoint_every = 1
+checkpoint_every = 10
 seed = 0
 output_dir = "runs/alphazero"
 # init_checkpoint = "runs/.../checkpoint_0100.pt"   # warm start; must be an alpha_zero network
@@ -17,16 +17,18 @@ num_simulations = 100
 c_puct = 1.5
 dirichlet_alpha = 0.3
 dirichlet_epsilon = 0.25
-draw_contempt = 0.1
+draw_contempt = 0.05
 
 [self_play]
 games_per_iteration = 128
 max_plies = 300
 sampling_plies = 30
 workers = 4
+q_weight = 0.5
+truncation_scale = 5.0
 
 [buffer]
-capacity = 100_000           # about 20 iterations of games, ~550 MB with float32 planes
+capacity = 400_000           # about 20 iterations of games, ~2.2 GB with float32 planes
 min_size = 4_096
 
 [learner]
@@ -40,7 +42,7 @@ min_lr_ratio = 0.05
 
 [evaluation]
 every = 5
-pairs = 10                   # 40 games, both colours
+pairs = 10                   # 20 games, both colours
 gate_threshold = 0.55
 num_simulations = 100
 opening_plies = 4
