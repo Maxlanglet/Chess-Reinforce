@@ -27,6 +27,13 @@ class SelfPlayGamesConfig(BaseModel):
     games_per_iteration: int = Field(default=32, ge=1)
     max_plies: int = Field(default=300, ge=1)
     sampling_plies: int = Field(default=30, ge=0)  # temperature 1 for this many plies, then the most visited move
+    workers: int = Field(default=1, ge=1)
+
+    @model_validator(mode="after")
+    def check_num_workers(self) -> "SelfPlayGamesConfig":
+        if self.games_per_iteration < self.workers:
+            raise ValueError(f"games_per_iteration requires more games than workers, got {self.games_per_iteration} for {self.workers} workers")
+        return self
 
 
 class BufferConfig(BaseModel):
@@ -57,7 +64,7 @@ class EvaluationConfig(BaseModel):
     num_simulations: int = Field(default=100, ge=2)
     opening_plies: int = Field(default=4, ge=0)  # random opening moves, otherwise noiseless games repeat
     baseline_pairs: int = Field(default=5, ge=0)  # games against random and material; 0 disables them
-    gating: bool = True  # False: self-play always uses the latest network; matches are only measured (AlphaZero 2018)
+    gating: bool = False  # False: self-play always uses the latest network; matches are only measured (AlphaZero 2018)
 
 
 class AlphaZeroConfig(BaseModel):

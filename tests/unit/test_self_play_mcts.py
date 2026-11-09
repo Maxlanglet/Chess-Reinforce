@@ -1,13 +1,13 @@
 import chess
-import pytest
 import numpy as np
+import pytest
 
 from chess_reinforce.algorithms.evaluator import UniformEvaluator
 from chess_reinforce.algorithms.mcts import MCTS
 from chess_reinforce.algorithms.mcts_config import MCTSConfig
 from chess_reinforce.algorithms.reinforce import outcome_for_agent
 from chess_reinforce.environment.encoding import NUM_ACTIONS, encode_board, legal_mask
-from chess_reinforce.training.self_play_mcts import play_self_play_game
+from chess_reinforce.training.self_play_mcts import play_self_play_game, play_self_play_games
 
 WHITE_MATES_IN_ONE = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
 BLACK_MATES_IN_ONE = "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"
@@ -41,6 +41,19 @@ def test_truncated_game_has_zero_targets() -> None:
     assert game.record.truncated
     assert len(game.samples) == game.record.num_plies == 4
     assert all(sample.z == 0.0 for sample in game.samples)
+
+
+def test_batched_games_match_games_played_one_by_one() -> None:
+    def config_mcts(seed: int) -> MCTS:
+        return MCTS(UniformEvaluator(), MCTSConfig(num_simulations=8), seed=seed)
+
+    alone = [play_self_play_game(config_mcts(seed), max_plies=20, sampling_plies=20) for seed in range(4)]
+    batched = play_self_play_games([config_mcts(seed) for seed in range(4)], UniformEvaluator(), max_plies=20, sampling_plies=20)
+
+    assert [game.record for game in batched] == [game.record for game in alone]
+    for game_batched, game_alone in zip(batched, alone, strict=True):
+        for a, b in zip(game_batched.samples, game_alone.samples, strict=True):
+            assert (a.planes == b.planes).all() and (a.legal_indices == b.legal_indices).all() and (a.legal_pi == b.legal_pi).all() and a.z == b.z
 
 
 def test_samples_describe_the_position_before_each_move() -> None:
