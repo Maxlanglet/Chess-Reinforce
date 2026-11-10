@@ -179,6 +179,7 @@ def test_self_play_uses_best_not_the_candidate(tmp_path: Path, monkeypatch: pyte
     assert all(player is players[0] for player in players)
     assert same_weights(players[0].state_dict(), initial)  # never promoted, so never trained
 
+
 def test_without_gating_the_latest_network_always_plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=0, losses=2))
     run_dir = train(*smoke(tmp_path, "evaluation.gating=false"), device=CPU)
@@ -193,9 +194,7 @@ def test_evaluation_games_are_saved(tmp_path: Path) -> None:
 
 
 def test_worker_pool_plays_reproducible_games() -> None:
-    config = AlphaZeroConfig.model_validate(
-        {"network": {"channels": 8, "num_layers": 1}, "mcts": {"num_simulations": 4}, "self_play": {"games_per_iteration": 3, "max_plies": 10, "workers": 2}}
-    )
+    config = AlphaZeroConfig.model_validate({"network": {"channels": 8, "num_layers": 1}, "mcts": {"num_simulations": 4}, "self_play": {"games_per_iteration": 3, "max_plies": 10, "workers": 2}})
     network = build_network(config, CPU).eval()
     seeds = [game_seed(config.seed, 0, index) for index in range(3)]
 

@@ -7,7 +7,7 @@ Rules for the whole project:
 
 - Correctness first, then measure, then optimise.
 - Every component gets unit tests before it is used by the next one.
-- No Stockfish evaluations as training labels. Stockfish is only allowed as a benchmark opponent.
+- No Stockfish evaluations as training labels in this roadmap. Stockfish is only allowed as a benchmark opponent. The supervised track (`docs/ROADMAP_SUPERVISED.md`) lifts this rule on purpose, in its own phases.
 - Every phase ends with a short write-up in `docs/` covering the problem, the theory, the decisions and the results.
 
 ---
@@ -26,9 +26,11 @@ Rules for the whole project:
 | 6   | Self-play infrastructure             | Done   |
 | 7   | Residual policy/value network        | Done   |
 | 8   | Monte Carlo Tree Search (PUCT)       | Done   |
-| 9   | AlphaZero training pipeline          | Next   |
-| 10  | Optimisation (batching, parallelism) |        |
-| 11  | Evaluation and Elo                   |        |
+| 9   | AlphaZero training pipeline          | Done   |
+| 10  | Optimisation (batching, parallelism) | Done   |
+| 11  | Evaluation and Elo                   | Next   |
+
+The next track, supervised pre-training on Lichess games and Stockfish evaluations, has its own roadmap: `docs/ROADMAP_SUPERVISED.md`. Its evaluation phase shares Phase 11's tournament and Elo code.
 
 
 ---
@@ -183,10 +185,10 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [x] Both sides use the current model
 - [x] Store `(state, policy_target, value_target)` with z_t from the perspective of the side to move (`Sample` in `training/self_play_mcts.py`, Phase 8)
 - [x] Test: in a won game, positions where the winner was to move get +1, the others −1 (`tests/unit/test_self_play_mcts.py`)
-- [ ] Bounded replay buffer with random sampling
+- [x] Bounded replay buffer with random sampling (`training/replay_buffer.py`, Phase 9)
 - [x] Opponent pool of earlier checkpoints
 - [x] Save games as PGN for inspection
-- [ ] Log why games end (`outcome.termination`: checkmate, stalemate, fifty moves, repetition, max plies)
+- [x] Log why games end (`self_play/end/<reason>` in TensorBoard and an `Ending` header in the PGNs, Phase 9)
 - [x] `docs/06_self_play.md`
 
 **Known issue: drift toward draws** (run `runs/self_play/20261104-205032`, warm-started from PPO `checkpoint_0500`):
@@ -247,9 +249,9 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 9: AlphaZero training pipeline (next)
+## Phase 9: AlphaZero training pipeline (done)
 
-**Files:** `training/trainer.py`, `training/learner.py`, `training/replay_buffer.py`, `training/gating.py`, `training/alphazero_config.py`, `algorithms/alphazero_loss.py`
+**Files:** `training/trainer.py`, `training/learner.py`, `training/replay_buffer.py`, `training/gating.py`, `training/alphazero_config.py`, `training/self_play_mcts.py`, `algorithms/alphazero_loss.py`
 
 - [x] Loop: self-play with MCTS → replay buffer → train → checkpoint → evaluate
 - [x] Loss: -\pi^T \log p + \lambda (z - v)^2, weight decay in AdamW (the `0 · log(0)` NaN is masked after the log-softmax)
@@ -260,8 +262,14 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 - [x] Watch the draw rate in self-play (Phase 6 known issue): it rose to about 60% by iteration 4; draw contempt in the search (`mcts.draw_contempt`), relative to the root player
 - [x] Experiment configs in files (TOML), saved next to each run's results
 - [x] `docs/09_alphazero.md`
-- [ ] A full run with gating and contempt: draw rate, promotions, scores against random and material
-- [ ] Optional: a less noisy gate (more pairs or SPRT); 40 games give a standard deviation of about 0.056 on the score
+- [x] A full run with gating and contempt (`runs/alphazero/20261108-224414`, 200 iterations): 100% against random, no win against material in about 1,000 games, a value head that ignores material, learning flat after iteration 50 (see `docs/09_alphazero.md`)
+- [x] Value target blended with the root search value (`self_play.q_weight`)
+- [x] Truncated games scored by material (`self_play.truncation_scale`)
+- [x] Without gating, self-play uses the latest network; gating is off by default
+- [ ] Finish the run with the new targets (`runs/alphazero/20261109-130210`); probe the value head every 50 iterations (a queen up vs a queen down)
+- [ ] Tests for `q_weight` and `truncation_scale`, including the worker pool path
+- [ ] If the value head still ignores material: adjudicate games that stay far ahead in material, or start from a supervised network (`docs/ROADMAP_SUPERVISED.md`)
+- [ ] Optional: a less noisy gate (more pairs or SPRT); 40 games give a standard deviation of about 0.056 on the score. Only matters if gating is turned back on
 
 **Reading:** Silver et al., *A general reinforcement learning algorithm that masters chess, shogi, and Go through self-play* (Science, 2018).
 
@@ -269,24 +277,26 @@ The environment owns the rules, the game state and the rewards. It knows nothing
 
 
 
-## Phase 10: Optimisation
+## Phase 10: Optimisation (done)
+
+**Files:** `algorithms/mcts.py`, `algorithms/evaluator.py`, `agents/base.py`, `game.py`, `evaluation/match.py`, `training/self_play_workers.py`, `scripts/profile_self_play.py`
 
 Profile first, then optimise only what the profiler points at.
 
-- [ ] Profile one self-play game (`cProfile`, `py-spy`)
-- [ ] Batched network inference across games
-- [ ] Parallel self-play workers (`multiprocessing`)
+- [x] Profile self-play (`scripts/profile_self_play.py` with cProfile, `make profile-flame` with py-spy)
+- [x] Batched network inference across games: the search is a generator, `run_batched` evaluates every waiting leaf in one call per network (self-play, evaluation matches, `play_game`)
+- [x] Parallel self-play workers (`SelfPlayPool`, `self_play.workers`, spawn context, one network per worker)
+- [x] Children created only when visited (`MCTSNode` stores moves and priors as lists)
+- [x] Cheaper game-over check in the MCTS leaf: `outcome()` + `is_repetition(3)` + `halfmove_clock >= 100` (see `docs/10_optimization.md`)
+- [x] `encode_board` no longer copies the move stack when mirroring for Black
+- [x] Tests: every fast path gives the same games as the slow one
+- [x] `docs/10_optimization.md`
 - [ ] Reuse the search tree between moves
 - [ ] Mixed precision (`torch.autocast`)
-- [ ] Cheaper game-over check in the MCTS leaf (see below)
-- [ ] `docs/10_optimization.md`
+- [ ] Keep a fixed number of games in flight, so the batch does not shrink at the end of an iteration (mean batch 15 to 17 for 32 games per worker)
+- [ ] Optional, large: a faster move generator (python-chess legal move generation is about 24% of self-play)
 
-**Parked: the cost of `board.outcome(claim_draw=True)` in the search.** The search uses the same game-over rule as the environment, so it plays the same game. Measured: `outcome(claim_draw=True)` ≈ 104 µs, plain `outcome()` ≈ 4.7 µs, `is_repetition(3)` ≈ 0.6 µs.
-
-- Why it is slow: it also checks whether the side to move *could* claim threefold repetition with one legal move, so python-chess plays every legal move to look. It also accepts the fifty-move rule as soon as it can be claimed (plain `outcome()` only knows the automatic 75-move rule).
-- Today it adds roughly 5–10% next to a batch-of-1 network call (≈ 1–2 ms). After batching, the network cost per position drops and this check becomes significant.
-- Possible replacement: `board.outcome()` + `board.is_repetition(3)` + `board.halfmove_clock >= 100`. This is no longer identical to the environment (it misses the "claim with the next move" case), so measure the playing strength before and after.
-- Caching the terminal value on the node is safe in a pure tree (one path per node), but not with a transposition table.
+**Result:** about 9.7 positions per second (Phase 9, CPU, batch of one) → about 200 (GPU, 4 workers × 32 games). 200 iterations of 128 games take about 5 to 6 hours.
 
 ---
 
@@ -306,8 +316,8 @@ Profile first, then optimise only what the profiler points at.
 
 ### Milestones
 
-- [ ] Plays complete games without illegal moves
-- [ ] Consistently beats `RandomAgent`
+- [x] Plays complete games without illegal moves
+- [x] Consistently beats `RandomAgent` (100% at iteration 200 of `runs/alphazero/20261108-224414`)
 - [ ] Beats `MaterialAgent`
 - [ ] Beats its own earlier checkpoints
 - [ ] Competitive against limited-strength Stockfish

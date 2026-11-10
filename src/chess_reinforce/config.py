@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +16,7 @@ class Settings(BaseSettings):
 
     # Training Config env vars
     max_plies: int = Field(default=300, ge=1)
+    stockfish_path: Path = Path("stockfish")  # CHESS_STOCKFISH_PATH in .env
 
 
 @lru_cache
