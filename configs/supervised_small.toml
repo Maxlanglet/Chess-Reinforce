@@ -1,0 +1,20 @@
+seed = 0
+epochs = 1
+
+[data]
+min_rating = 2000
+speeds = ["blitz", "rapid", "classical"]
+terminations = ["Normal"]
+min_plies = 20
+min_eval_depth = 20
+raw_dir = "/media/max/Nouveau nom/data/raw"
+dataset_dir = "data/shards"
+
+[network]
+channels = 64
+num_layers = 6
+
+[learner]
+batch_size = 1024
+learning_rate = 1e-3
+value_coef = 0.5
