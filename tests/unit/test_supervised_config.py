@@ -2,8 +2,14 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+import torch
 
+from chess_reinforce.models.alphazero_network import AlphaZeroNetwork
 from chess_reinforce.supervised.config import SupervisedConfig, load_config
+from chess_reinforce.training.alphazero_config import LearnerConfig
+from chess_reinforce.training.learner import Learner
+
+CPU = torch.device("cpu")
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -34,3 +40,14 @@ def test_override(tmp_path):
 def test_splits_must_leave_training_games(tmp_path):
     with pytest.raises(ValidationError):
         load_config(write(tmp_path, "[data]\nval_fraction = 0.5\ntest_fraction = 0.5\n"))
+
+def test_supervised_config_strict_keys():
+    with pytest.raises(ValidationError):
+        SupervisedConfig.model_validate({"epoch": 2}) #typo
+
+def test_total_steps_rounds_up():
+    total_records = 100
+    learner_config = LearnerConfig(warmup_steps=1)
+    config = SupervisedConfig(epochs=0.001, learner=learner_config)
+
+    assert config.total_steps(total_records) == 1

@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal
@@ -44,12 +45,23 @@ class SupervisedConfig(BaseModel):
 
     seed: int = 0
     output_dir: Path = Path("runs/supervised")
-    epochs: int = Field(default=1, ge=1)
+    dataset: str = "2018-06"
+    epochs: float = Field(default=1.0, gt=0)
+    smoothing: float = Field(default=0.0, ge=0, lt=1)
     validate_every: int = Field(default=1_000, ge=1)
+    val_positions: int = Field(default=50_000, ge=1)
+    checkpoint_every: int = Field(default=5_000, ge=1)
 
     data: DataConfig = Field(default_factory=DataConfig)
     network: NetworkConfig = Field(default_factory=NetworkConfig)
     learner: LearnerConfig = Field(default_factory=LearnerConfig)
+
+    @property
+    def dataset_path(self) -> Path:
+        return self.data.dataset_dir / self.dataset
+
+    def total_steps(self, train_records: int) -> int:
+        return math.ceil(self.epochs * train_records / self.learner.batch_size)
 
 
 def load_config(path: Path, overrides: Sequence[str] = ()) -> SupervisedConfig:

@@ -1,19 +1,16 @@
 import dataclasses
-import json
-from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
-from chess_games import GAMES, SAMPLE_GAMES
+from chess_games import GAMES
+from sample_datasets import make_dataset
 
 from chess_reinforce.environment.encoding import NUM_ACTIONS, NUM_PLANES
 from chess_reinforce.models.alphazero_network import AlphaZeroNetwork
-from chess_reinforce.supervised.config import DataConfig
 from chess_reinforce.supervised.data_preparation import game_positions
 from chess_reinforce.supervised.dataset import FORMAT_VERSION, PositionDataset, gather_ragged
-from chess_reinforce.supervised.deduplication import Deduplicator, WeightedPosition, iter_weighted_positions
-from chess_reinforce.supervised.shard_writer import ShardWriter
+from chess_reinforce.supervised.deduplication import Deduplicator, WeightedPosition
 from chess_reinforce.training.alphazero_config import LearnerConfig
 from chess_reinforce.training.learner import Learner
 
@@ -21,25 +18,6 @@ from chess_reinforce.training.learner import Learner
 @pytest.fixture(scope="module")
 def record() -> WeightedPosition:
     return Deduplicator(max_ply=0, weight=float).add(game_positions(GAMES["special"])[0])
-
-
-@pytest.fixture(scope="module")
-def records() -> list[WeightedPosition]:
-    """The sample file's records (merged openings with several moves, deep positions), then every ply of the special-moves game."""
-    config = DataConfig(min_plies=1, dedup_plies=10, workers=1)
-    passthrough = Deduplicator(max_ply=0, weight=float)
-    return [w for _, w in iter_weighted_positions(SAMPLE_GAMES, config, seed=0)] + [passthrough.add(p) for p in game_positions(GAMES["special"])]
-
-
-def make_dataset(directory: Path, records: list[WeightedPosition], shard_size: int, **manifest_changes) -> Path:
-    """Shards of the train split and a minimal manifest, as build_dataset.py writes them."""
-    writer = ShardWriter(directory / "train", shard_size)
-    for r in records:
-        writer.add(r)
-    shards = writer.close()
-    manifest = {"format_version": FORMAT_VERSION, "num_planes": NUM_PLANES, "splits": {"train": {"shards": [dataclasses.asdict(s) for s in shards]}}}
-    (directory / "manifest.json").write_text(json.dumps(manifest | manifest_changes))
-    return directory
 
 
 def weighted(record: WeightedPosition, weights: list[float]) -> list[WeightedPosition]:

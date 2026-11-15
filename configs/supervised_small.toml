@@ -1,5 +1,13 @@
+# Supervised run on Lichess games: 6x64 network, same size as the self-play network.
+# Top-level keys must come before the first [section].
+
 seed = 0
-epochs = 1
+dataset = "2018-06"
+epochs = 2                   # 2 x 25,410 = 50,820 steps of 1024
+smoothing = 0.1
+validate_every = 1_000       # 49 validation batches each time: about 5% overhead
+val_positions = 50_000
+checkpoint_every = 5_000
 
 [data]
 min_rating = 2000
@@ -17,4 +25,8 @@ num_layers = 6
 [learner]
 batch_size = 1024
 learning_rate = 1e-3
-value_coef = 0.5
+weight_decay = 1e-4
+max_grad_norm = 1.0
+value_coef = 0.5             # the value head overfits first: lower to 0.25 if val/value_loss rises
+warmup_steps = 1_000         # 2% of the run
+min_lr_ratio = 0.05
