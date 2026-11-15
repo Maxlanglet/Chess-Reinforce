@@ -8,6 +8,7 @@ from chess_reinforce.config_loading import STRICT, load_toml_config
 from chess_reinforce.training.alphazero_config import LearnerConfig, NetworkConfig
 
 Speed = Literal["ultrabullet", "bullet", "blitz", "rapid", "classical", "correspondence"]
+DedupWeight = Literal["one", "sqrt", "count"]  # weight of a position merged from n games: 1, sqrt(n) or n
 
 
 class DataConfig(BaseModel):
@@ -24,6 +25,10 @@ class DataConfig(BaseModel):
     skip_plies: int = Field(default=0, ge=0)
     val_fraction: float = Field(default=0.02, gt=0, lt=1)  # split by game
     test_fraction: float = Field(default=0.02, gt=0, lt=1)
+    dedup_plies: int = Field(default=20, ge=0)  # positions before this ply are merged across games; 97.7% of duplicates are there
+    dedup_weight: DedupWeight = "sqrt"
+    workers: int = Field(default=8, ge=1)
+    shard_size: int = Field(default=1_000_000, ge=1)
 
     @model_validator(mode="after")
     def check_splits(self) -> "DataConfig":

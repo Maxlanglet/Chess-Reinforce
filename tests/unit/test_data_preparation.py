@@ -1,40 +1,18 @@
 import multiprocessing
 from collections import Counter
 from collections.abc import Iterator
-from pathlib import Path
 
 import chess
 import chess.pgn
 import numpy as np
 import pytest
+from chess_games import FIXTURE, GAMES, REPETITION, SAMPLE_GAMES, game_from_uci
 
 from chess_reinforce.environment.encoding import COLOUR_PLANE, REPETITION_PLANE, encode_board, index_to_move, move_to_index
 from chess_reinforce.supervised.config import DataConfig
-from chess_reinforce.supervised.data_preparation import Position, game_positions, iter_positions, result_for, split_of
-from chess_reinforce.supervised.sources import iter_games
-
-SAMPLE_GAMES = Path(__file__).parent.parent / "fixtures" / "sample_games.pgn"
-FIXTURE = {game.headers["Site"].rsplit("/", 1)[-1]: game for game in iter_games(SAMPLE_GAMES)}
-SPECIAL_MOVES = "e2e4 d7d5 e4e5 f7f5 e5f6 b8c6 f6g7 e8f7 g7h8n f7e6 g1f3 a7a5 f1e2 a5a4 e1g1"  # en passant, underpromotion with capture, castling
-REPETITION = "g1f3 g8f6 f3g1 f6g8 g1f3"  # ply 4 is the starting position again
-
+from chess_reinforce.supervised.data_preparation import Position, game_positions, iter_positions, position_key, result_for, split_of
 
 SITES = [f"https://lichess.org/{i}" for i in range(100_000)]
-
-
-def game_from_uci(moves: str, result: str = "1-0", start: chess.Board | None = None) -> chess.pgn.Game:
-    game = chess.pgn.Game()
-    if start is not None:
-        game.setup(start)
-    game.headers["Result"] = result
-    node: chess.pgn.GameNode = game
-    for uci in moves.split():
-        node = node.add_variation(chess.Move.from_uci(uci))
-    return game
-
-
-# sample03 and sample07 contain an illegal move, sample02 and sample09 are cut short: the filters drop them before S3
-GAMES = {name: FIXTURE[name] for name in ("sample01", "sample04", "sample05", "sample06", "sample08")} | {"special": game_from_uci(SPECIAL_MOVES)}
 
 
 def replayed(game: chess.pgn.Game) -> Iterator[tuple[chess.Board, chess.Move]]:
@@ -172,13 +150,14 @@ def test_split_is_deterministic():
 
 def test_seed_changes_the_split():
     moved = sum(split_of(site, 0, 0.02, 0.02) != split_of(site, 1, 0.02, 0.02) for site in SITES[:1000])
-    assert moved > sum(split_of(site, 0, 0.02, 0.02) != split_of(site, 0, 0.02, 0.02) for site in SITES[:1000])
+    assert moved > 20  # about 77 expected: 1 - (0.96² + 2 × 0.02²)
 
 
 def test_split_shares_match_the_fractions():
     counts = Counter(split_of(site, 0, 0.02, 0.02) for site in SITES)
     assert 0.018 < counts["val"] / len(SITES) < 0.022
     assert 0.018 < counts["test"] / len(SITES) < 0.022
+    assert 0.955 < counts["train"] / len(SITES) < 0.965
 
 
 def test_tiny_fractions_put_every_game_in_train():
@@ -201,3 +180,22 @@ def test_iter_positions_matches_game_positions_and_split_of(workers):
         assert split == split_of(game.headers["Site"], 0, config.val_fraction, config.test_fraction)
         for a, b in zip(positions, game_positions(game), strict=True):
             assert_same_position(a, b)
+
+
+def planes_after(moves: str) -> np.ndarray:
+    board = chess.Board()
+    for uci in moves.split():
+        board.push_uci(uci)
+    return encode_board(board)
+
+
+def test_transpositions_have_the_same_key():
+    assert position_key(planes_after("g1f3 g8f6 b1c3 b8c6")) == position_key(planes_after("g1f3 b8c6 b1c3 g8f6"))
+
+
+def test_same_pieces_with_a_different_halfmove_clock_have_different_keys():
+    assert position_key(planes_after("e2e4 e7e5 g1f3 b8c6")) != position_key(planes_after("g1f3 b8c6 e2e4 e7e5"))
+
+
+def test_key_is_16_bytes():
+    assert len(position_key(planes_after(""))) == 16

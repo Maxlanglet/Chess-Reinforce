@@ -1,5 +1,6 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Protocol
 
 import numpy as np
 
@@ -16,6 +17,12 @@ class Batch:
 
     def __len__(self) -> int:
         return len(self.z)
+
+
+class BatchSource(Protocol):
+    """What Learner.train_step needs: the self-play ReplayBuffer and the supervised PositionDataset."""
+
+    def sample_batch(self, batch_size: int, rng: np.random.Generator) -> Batch: ...
 
 
 class ReplayBuffer:
