@@ -21,12 +21,14 @@ def sample_records() -> list[WeightedPosition]:
     return [w for _, w in iter_weighted_positions(SAMPLE_GAMES, config, seed=0)] + [passthrough.add(p) for p in game_positions(GAMES["special"])]
 
 
-def make_dataset(directory: Path, records: list[WeightedPosition], shard_size: int, **manifest_changes) -> Path:
-    """Shards of the train split and a minimal manifest, as build_dataset.py writes them."""
-    writer = ShardWriter(directory / "train", shard_size)
-    for r in records:
-        writer.add(r)
-    shards = writer.close()
-    manifest = {"format_version": FORMAT_VERSION, "num_planes": NUM_PLANES, "splits": {"train": {"shards": [dataclasses.asdict(s) for s in shards]}}}
+def make_dataset(directory: Path, records: list[WeightedPosition], shard_size: int, splits: tuple[str, ...] = ("train",), **manifest_changes) -> Path:
+    """The same records in each split, and a minimal manifest, as build_dataset.py writes them."""
+    manifest_splits = {}
+    for split in splits:
+        writer = ShardWriter(directory / split, shard_size)
+        for r in records:
+            writer.add(r)
+        manifest_splits[split] = {"shards": [dataclasses.asdict(s) for s in writer.close()]}
+    manifest = {"format_version": FORMAT_VERSION, "num_planes": NUM_PLANES, "splits": manifest_splits}
     (directory / "manifest.json").write_text(json.dumps(manifest | manifest_changes))
     return directory

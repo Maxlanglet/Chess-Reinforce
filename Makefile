@@ -1,11 +1,15 @@
-.PHONY: test lint format train train-smoke tensorboard train-ppo play train-self-play train-alphazero profile profile-flame
+.PHONY: test lint format train train-smoke tensorboard train-ppo play train-self-play train-alphazero train-supervised profile profile-flame
 
 RUNS_DIR ?= runs
 ARGS ?=
 CONFIG ?= configs/alphazero_small.toml
+SUPERVISED_CONFIG ?= configs/supervised_small.toml
 
 train-alphazero:
 	uv run python scripts/train_alphazero.py $(CONFIG) $(ARGS)
+
+train-supervised:
+	uv run python scripts/train_supervised.py $(SUPERVISED_CONFIG) $(ARGS)
 
 profile:
 	uv run python scripts/profile_self_play.py $(CONFIG) $(ARGS)

@@ -63,6 +63,12 @@ class SupervisedConfig(BaseModel):
     def total_steps(self, train_records: int) -> int:
         return math.ceil(self.epochs * train_records / self.learner.batch_size)
 
+    @model_validator(mode="after")
+    def check_checkpoints_follow_validations(self) -> "SupervisedConfig":
+        if self.checkpoint_every % self.validate_every != 0:
+            raise ValueError(f"checkpoint_every ({self.checkpoint_every}) must be a multiple of validate_every ({self.validate_every}): checkpoints are saved after a validation")
+        return self
+
 
 def load_config(path: Path, overrides: Sequence[str] = ()) -> SupervisedConfig:
     return load_toml_config(SupervisedConfig, path, overrides)
