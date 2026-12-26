@@ -59,6 +59,17 @@ class LearnerConfig(BaseModel):
     min_lr_ratio: float = Field(default=0.05, ge=0, le=1)
 
 
+class SupervisedMixConfig(BaseModel):
+    """Replay supervised positions alongside self-play samples: the fine-tuning anchor against forgetting (docs/supervised/09_finetuning.md)."""
+
+    model_config = STRICT
+
+    directory: Path = Path("data/shards/2018-06")
+    split: str = "train"
+    fraction: float = Field(default=0.25, gt=0, lt=1)  # share of each batch drawn from the dataset instead of the replay buffer
+    smoothing: float = Field(default=0.0, ge=0, lt=1)  # label smoothing for the dataset's policy targets, as in the supervised run
+
+
 class EvaluationConfig(BaseModel):
     model_config = STRICT
 
@@ -89,6 +100,7 @@ class AlphaZeroConfig(BaseModel):
     buffer: BufferConfig = Field(default_factory=BufferConfig)
     learner: LearnerConfig = Field(default_factory=LearnerConfig)
     evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
+    supervised_mix: SupervisedMixConfig | None = None  # None: self-play only; set to mix supervised positions into every batch
 
     @property
     def total_steps(self) -> int:

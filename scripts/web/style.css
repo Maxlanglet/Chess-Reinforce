@@ -1,0 +1,186 @@
+:root {
+  --bg: #2b2b2b;
+  --panel: #262421;
+  --panel-light: #302e2b;
+  --text: #c8c3bc;
+  --text-dim: #8a857d;
+  --accent: #81b64c;
+  --board-light: #f0d9b5;
+  --board-dark: #b58863;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.app {
+  display: flex;
+  min-height: 100vh;
+  gap: 24px;
+  padding: 24px;
+  align-items: flex-start;
+}
+
+.sidebar {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.sidebar h1 {
+  font-size: 20px;
+  margin: 0;
+  color: var(--accent);
+}
+
+.agent-info {
+  font-size: 12px;
+  color: var(--text-dim);
+  word-break: break-all;
+  line-height: 1.5;
+}
+
+.eval-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.eval-label {
+  font-size: 12px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.eval-bar-track {
+  position: relative;
+  height: 22px;
+  background: #3a3733;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.eval-bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: var(--board-light);
+  transition: width 0.3s ease;
+}
+
+.eval-bar-mid {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.eval-value {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-panel h2 {
+  font-size: 13px;
+  margin: 0 0 8px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.moves-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.moves-table th {
+  text-align: left;
+  color: var(--text-dim);
+  font-weight: 500;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--panel-light);
+}
+
+.moves-table td {
+  padding: 4px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.moves-table tr.agent-move td {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.controls {
+  display: flex;
+  gap: 8px;
+}
+
+.controls button {
+  flex: 1;
+  padding: 8px 0;
+  background: var(--panel-light);
+  color: var(--text);
+  border: 1px solid #45423e;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.controls button:hover {
+  background: #3a3733;
+}
+
+.status {
+  font-size: 14px;
+  min-height: 20px;
+  color: var(--text);
+}
+
+.board-area {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+
+#board {
+  width: min(72vh, 640px);
+  height: min(72vh, 640px);
+}
+
+/* chess.com-like square colours over the chessboardjs defaults */
+.board-b72b1 .square-55d63.white-1e1d7 {
+  background-color: var(--board-light);
+}
+
+.board-b72b1 .square-55d63.black-3c85d {
+  background-color: var(--board-dark);
+}
+
+.board-b72b1 .square-55d63.highlight-8585d {
+  box-shadow: inset 0 0 3px 3px rgba(255, 255, 0, 0.5);
+}
+
+/* red glow on a king that is in check */
+.board-b72b1 .square-55d63.check-8585d {
+  box-shadow: inset 0 0 8px 4px rgba(255, 40, 40, 0.75);
+  background-image: radial-gradient(ellipse at center, rgba(255, 40, 40, 0.55), transparent 70%);
+}

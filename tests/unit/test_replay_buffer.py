@@ -5,7 +5,7 @@ from chess_reinforce.algorithms.evaluator import UniformEvaluator
 from chess_reinforce.algorithms.mcts import MCTS
 from chess_reinforce.algorithms.mcts_config import MCTSConfig
 from chess_reinforce.environment.encoding import NUM_ACTIONS, NUM_PLANES, legal_mask
-from chess_reinforce.training.replay_buffer import ReplayBuffer
+from chess_reinforce.training.replay_buffer import MixedBatchSource, ReplayBuffer
 from chess_reinforce.training.self_play_mcts import Sample, play_self_play_game
 
 INDICES = np.array([0, 1], dtype=np.int16)
@@ -127,3 +127,51 @@ def test_sample_rejects_shares_not_summing_to_one() -> None:
 def test_sample_rejects_z_outside_the_value_range(z: float) -> None:
     with pytest.raises(ValueError):
         Sample(np.zeros((NUM_PLANES, 8, 8), np.float32), INDICES, SHARES, z=z)
+
+
+# MixedBatchSource
+
+
+def tagged_source(tag: float, count: int) -> ReplayBuffer:
+    """A buffer whose every sample carries the same tag, to tell the two sources apart."""
+    buffer = ReplayBuffer(capacity=count)
+    buffer.extend(make_sample(tag) for _ in range(count))
+    return buffer
+
+
+def test_mixed_rejects_fractions_outside_the_open_unit_interval() -> None:
+    source = tagged_source(1.0, 4)
+    for fraction in (0.0, 1.0, -0.1, 1.1):
+        with pytest.raises(ValueError):
+            MixedBatchSource(source, source, fraction)
+
+
+def test_mixed_batch_keeps_the_batch_size_and_shape() -> None:
+    mixed = MixedBatchSource(tagged_source(1.0, 100), tagged_source(2.0, 100), fraction=0.25)
+    batch = mixed.sample_batch(16, np.random.default_rng(0))
+
+    assert len(batch) == 16
+    assert batch.planes.shape == (16, NUM_PLANES, 8, 8) and batch.mask.shape == (16, NUM_ACTIONS)
+
+
+def test_mixed_takes_the_requested_fraction_from_the_secondary_source() -> None:
+    mixed = MixedBatchSource(tagged_source(1.0, 100), tagged_source(2.0, 100), fraction=0.25)
+    rows = [mixed.sample_batch(100, np.random.default_rng(seed)).planes[:, 0, 0, 0] for seed in range(20)]
+    share = float((np.concatenate(rows) == 2.0).mean())  # rows are 1.0 (buffer) or 2.0 (dataset)
+
+    assert abs(share - 0.25) < 0.02
+
+
+def test_mixed_same_seed_gives_the_same_batch() -> None:
+    mixed = MixedBatchSource(tagged_source(1.0, 100), tagged_source(2.0, 100), fraction=0.5)
+    first = mixed.sample_batch(16, np.random.default_rng(7))
+    second = mixed.sample_batch(16, np.random.default_rng(7))
+
+    assert (first.planes == second.planes).all() and (first.z == second.z).all()
+
+
+def test_mixed_small_batch_all_on_one_side_still_works() -> None:
+    mixed = MixedBatchSource(tagged_source(1.0, 100), tagged_source(2.0, 100), fraction=0.99)
+    batch = mixed.sample_batch(1, np.random.default_rng(3))
+
+    assert len(batch) == 1

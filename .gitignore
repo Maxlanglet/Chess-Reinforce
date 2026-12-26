@@ -5,3 +5,4 @@ __pycache__
 results/
 runs/
 data/
+scripts/web/node_modules/

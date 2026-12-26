@@ -25,6 +25,47 @@ class BatchSource(Protocol):
     def sample_batch(self, batch_size: int, rng: np.random.Generator) -> Batch: ...
 
 
+class MixedBatchSource:
+    """Draws each row of a batch from one of two sources: the dataset with probability `fraction`, the buffer otherwise.
+
+    The fine-tuning anchor against forgetting: every batch carries a few supervised positions next
+    to the self-play samples. Rows are assigned per row, not per batch, so the mix is exact in
+    expectation and the batch size stays the same.
+    """
+
+    def __init__(self, primary: BatchSource, secondary: BatchSource, fraction: float) -> None:
+        if not 0.0 < fraction < 1.0:
+            raise ValueError(f"fraction must be in (0, 1), got {fraction}")
+        self._primary = primary
+        self._secondary = secondary
+        self._fraction = fraction
+
+    @property
+    def fraction(self) -> float:
+        return self._fraction
+
+    def sample_batch(self, batch_size: int, rng: np.random.Generator) -> Batch:
+        if batch_size < 1:
+            raise ValueError(f"batch_size must be positive, got {batch_size}")
+        # ReplayBuffer draws without replacement, so a source cannot give more rows than it holds.
+        # Each side takes its share, capped at what it can give; whatever is left over goes to the
+        # other side, so the batch always has exactly batch_size rows and the mix stays exact as
+        # long as the two sources together cover the batch.
+        primary = min(int((rng.random(batch_size) >= self._fraction).sum()), len(self._primary))
+        secondary = min(batch_size - primary, len(self._secondary))
+        primary = batch_size - secondary  # the leftover goes to the primary, which is the buffer
+
+        parts = [source.sample_batch(rows, rng) for source, rows in ((self._primary, primary), (self._secondary, secondary)) if rows > 0]
+        if len(parts) == 1:
+            return parts[0]  # a small batch can land entirely on one side
+        return Batch(
+            planes=np.concatenate([part.planes for part in parts]),
+            pi=np.concatenate([part.pi for part in parts]),
+            mask=np.concatenate([part.mask for part in parts]),
+            z=np.concatenate([part.z for part in parts]),
+        )
+
+
 class ReplayBuffer:
     def __init__(self, capacity: int) -> None:
         if capacity <= 0:
