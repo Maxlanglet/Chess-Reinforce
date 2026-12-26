@@ -126,9 +126,12 @@ async function askAgent() {
 }
 
 function onDrop(source, target) {
-  selected = null;
-  // dropped back on the same square: this is a deselect, not a move
+  // Dropped back where it started (e.g. a plain click on a piece, or a
+  // cancelled drag): keep the current selection and rings — the piece is
+  // simply snapped back, nothing else happened.
   if (source === target) return "snapback";
+  selected = null;
+  clearLegalTargets();
   if (busy) return "snapback";
   if (game.turn() !== playerColor) return "snapback"; // not your turn
   // chess.js throws on illegal moves; check legality first
@@ -144,15 +147,174 @@ function onDrop(source, target) {
   askAgent();
 }
 
-// remember which square a drag started from, so a second click on the same
-// piece (a "click, click" attempt to deselect) can cancel the drag
+// Called by chessboard.js when a drag begins (mouse or touch). A plain
+// click on a piece is just a 0-pixel drag: selecting here (and letting the
+// drop snap back) gives us "tap a piece to select" for free on desktop,
+// while real drags proceed normally.
 function onDragStart(source) {
   if (selected === source) {
+    // second press on the already-selected piece: deselect (the drag is
+    // cancelled and the piece snaps back)
     selected = null;
-    return false; // cancel the drag; the piece snaps back
+    clearLegalTargets();
+    return false;
   }
   selected = source;
+  clearLegalTargets();
+  showLegalTargets(source);
   return true;
+}
+
+// ---- click-click move mode: tap a piece, then tap a highlighted legal square ----
+
+function legalTargets(from) {
+  return game.moves({ verbose: true }).filter((m) => m.from === from);
+}
+
+// green ring on empty legal squares, red ring on captures
+function showLegalTargets(from) {
+  for (const m of legalTargets(from)) {
+    const cls = m.captured ? "legal-capture-8585d" : "legal-8585d";
+    board.addSquareClass(m.to, cls);
+  }
+}
+
+function clearLegalTargets() {
+  // NB: board.removeSquareClasses() only strips highlight/check classes,
+  // so the legal-move rings must be removed explicitly.
+  document
+    .querySelectorAll("#board .legal-8585d, #board .legal-capture-8585d")
+    .forEach((el) => el.classList.remove("legal-8585d", "legal-capture-8585d"));
+  board.removeSquareClasses();
+  if (lastAgentMove) highlight(lastAgentMove.slice(0, 2), lastAgentMove.slice(2, 4));
+}
+
+function clickSquare(square) {
+  if (busy || game.isGameOver() || game.turn() !== playerColor) return;
+  const piece = game.get(square);
+  if (selected === null) {
+    // first tap: only our own pieces can start a selection
+    if (piece && piece.color === playerColor) {
+      selected = square;
+      showLegalTargets(square);
+    }
+    return;
+  }
+  if (square === selected) {
+    // tap the same piece again: deselect
+    selected = null;
+    clearLegalTargets();
+    return;
+  }
+  const legal = legalTargets(selected).some((m) => m.to === square);
+  if (!legal) {
+    // tap another of our pieces: switch the selection instead of cancelling
+    if (piece && piece.color === playerColor) {
+      clearLegalTargets();
+      selected = square;
+      showLegalTargets(square);
+    } else {
+      selected = null;
+      clearLegalTargets();
+    }
+    return;
+  }
+  // tap a legal square: play the move
+  const from = selected;
+  selected = null;
+  game.move({ from, to: square, promotion: "q" });
+  board.position(position());
+  clearLegalTargets(); // drop the rings before re-highlighting the move
+  highlight(from, square);
+  if (game.isCheckmate() || game.isDraw()) {
+    updateCheckStatus();
+    return;
+  }
+  askAgent();
+}
+
+// Tap-to-select for both mouse and touch.
+//
+// Why not plain "click" events:
+//  - On desktop, chessboard.js starts a drag on mousedown over a piece and
+//    re-parents the piece <img> to <body>, so the browser's click event ends
+//    up targeting <body> instead of the square.
+//  - On touch, taps fire touchstart/touchend without reliable mouse events.
+//
+// So we track press start/end ourselves (capture phase, on window, since the
+// board container loses events mid-drag) and treat a press as a "tap" only
+// if the pointer stayed within ~10px — real drag-and-drop gestures are left
+// entirely to chessboard.js.
+//
+// Pieces are handled by chessboard.js's own drag machinery: onDragStart
+// selects the piece and shows the rings; a 0-pixel drop (a click) snaps the
+// piece back and the selection stays. Empty squares (targets, deselects) are
+// handled by the tap path below, via clickSquare.
+function bindSquareClicks() {
+  const TAP_SLOP = 10;
+  let pressSquare = null;
+  let pressX = 0;
+  let pressY = 0;
+
+  const squareFromEvent = (target) => {
+    const el = target?.closest?.(".square-55d63");
+    return el?.getAttribute("data-square") ?? null;
+  };
+
+  const startPress = (square, x, y) => {
+    pressSquare = square;
+    pressX = x;
+    pressY = y;
+  };
+
+  const endPress = (x, y) => {
+    const square = pressSquare;
+    pressSquare = null;
+    if (!square) return;
+    if (Math.abs(x - pressX) > TAP_SLOP || Math.abs(y - pressY) > TAP_SLOP) {
+      return; // dragged, not tapped
+    }
+    // Taps on pieces are owned by chessboard.js's drag machinery
+    // (onDragStart selects; a 0-pixel drop snaps back and keeps the
+    // selection). Only empty squares go through the tap path.
+    const piece = game.get(square);
+    if (piece) return;
+    clickSquare(square);
+  };
+
+  // mouse (desktop): press on the board, release anywhere
+  window.addEventListener(
+    "mousedown",
+    (event) => {
+      const square = squareFromEvent(event.target);
+      if (square) startPress(square, event.pageX, event.pageY);
+    },
+    true,
+  );
+  window.addEventListener(
+    "mouseup",
+    (event) => endPress(event.pageX, event.pageY),
+    true,
+  );
+
+  // touch (phone/tablet)
+  window.addEventListener(
+    "touchstart",
+    (event) => {
+      const square = squareFromEvent(event.target);
+      const touch = event.changedTouches[0];
+      if (square) startPress(square, touch?.pageX ?? 0, touch?.pageY ?? 0);
+    },
+    true,
+  );
+  window.addEventListener(
+    "touchend",
+    (event) => {
+      const touch = event.changedTouches[0];
+      endPress(touch?.pageX ?? 0, touch?.pageY ?? 0);
+    },
+    true,
+  );
 }
 
 function initBoard() {
@@ -182,6 +344,7 @@ function reset() {
   selected = null;
   board.position("start");
   board.removeSquareClasses();
+  clearLegalTargets();
   valueHistory = [];
   updateEval(0);
   updateTopMoves([], null);
@@ -210,6 +373,7 @@ function undo() {
   lastValue = valueHistory[game.history().length - 1] ?? 0;
   board.position(position());
   board.removeSquareClasses();
+  clearLegalTargets();
   updateEval(lastValue);
   updateTopMoves([], null);
   if (game.turn() !== playerColor && !game.isGameOver()) {
@@ -242,12 +406,17 @@ async function loadInfo() {
 
 function start() {
   initBoard();
+  bindSquareClicks();
   loadInfo();
   $("reset").addEventListener("click", reset);
   $("undo").addEventListener("click", undo);
   $("flip").addEventListener("click", flip);
   $("toggle-eval").addEventListener("click", toggleEval);
   $("play-as").addEventListener("click", () => playAs(playerColor === "w" ? "b" : "w"));
+  // chessboard.js sizes itself once at init; re-fit when the viewport changes
+  // (phone rotation, browser UI showing/hiding) so the board never clips
+  window.addEventListener("resize", () => board.resize());
+  window.addEventListener("orientationchange", () => setTimeout(() => board.resize(), 150));
 }
 
 if (document.readyState === "loading") {
