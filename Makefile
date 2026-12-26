@@ -1,4 +1,4 @@
-.PHONY: test lint format train train-smoke tensorboard train-ppo play train-self-play train-alphazero train-supervised profile profile-flame match match-finetune ladder
+.PHONY: test lint format train train-smoke tensorboard train-ppo play train-self-play train-alphazero train-supervised profile profile-flame match match-finetune ladder docker-build docker-serve docker-logs docker-stop
 
 RUNS_DIR ?= runs
 ARGS ?=
@@ -6,6 +6,8 @@ CONFIG ?= configs/alphazero_small.toml
 SUPERVISED_CONFIG ?= configs/supervised_small.toml
 MATCH_AGENTS ?= material policy:runs/supervised/20261225-170132/checkpoint_203279.pt mcts:runs/supervised/20261225-170132/checkpoint_203279.pt@100 mcts:runs/supervised/20261225-170132/checkpoint_203279.pt@400
 FINETUNE_RUN ?= runs/alphazero_finetune/20261226-122502
+DOCKER_AGENT ?= mcts:runs/supervised/20261225-170132/checkpoint_203279.pt@400
+DOCKER_PORT ?= 1080
 
 train-alphazero:
 	uv run python scripts/train_alphazero.py $(CONFIG) $(ARGS)
@@ -82,3 +84,30 @@ match-finetune:
 LADDER_AGENT ?= mcts:runs/supervised/20261225-170132/checkpoint_203279.pt@400
 ladder:
 	uv run python scripts/stockfish_ladder.py --agent $(LADDER_AGENT) $(ARGS)
+
+# The web app in a container, reachable from the tailnet at http://<tailscale-ip>:$(DOCKER_PORT).
+# runs/ is mounted read-only so any checkpoint works without a rebuild.
+# GPU: this machine has no NVIDIA Container Toolkit, so the container runs CPU-only (a few
+# seconds per policy move is fine for casual play). Add --gpus all if you install it.
+# docker-serve is idempotent: it stops any previous chess-reinforce container first, so
+# re-running it (or changing DOCKER_AGENT) just replaces the old one. Detached (-d), so
+# the terminal stays free; use docker logs -f chess-reinforce to watch, docker stop to quit.
+docker-build:
+	docker build -t chess-reinforce .
+
+docker-serve:
+	-docker rm -f chess-reinforce 2>/dev/null
+	-docker ps -aq --filter ancestor=chess-reinforce | xargs -r docker rm -f 2>/dev/null
+	docker run -d --rm --name chess-reinforce \
+		-p $(DOCKER_PORT):$(DOCKER_PORT) -e PORT=$(DOCKER_PORT) \
+		-e AGENT="$(DOCKER_AGENT)" \
+		-v $(PWD)/runs:/app/runs:ro \
+		chess-reinforce
+	@echo "serving $(DOCKER_AGENT) on http://$$(hostname -I | awk '{print $$1}'):$(DOCKER_PORT) (tailnet: http://100.107.160.12:$(DOCKER_PORT))"
+	@echo "logs: docker logs -f chess-reinforce | stop: docker stop chess-reinforce"
+
+docker-logs:
+	docker logs -f chess-reinforce
+
+docker-stop:
+	-docker stop chess-reinforce

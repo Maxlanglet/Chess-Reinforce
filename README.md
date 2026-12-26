@@ -47,6 +47,17 @@ make ladder LADDER_AGENT="mcts:<checkpoint.pt>@400"
 
 `make match` prints the traditional wins/draws/losses table plus the Elo matrix; override the lineup with `MATCH_AGENTS="policy:a.pt mcts:b.pt@400"`, extra script flags with `ARGS`.
 
+### Playing over the tailnet (Docker)
+
+The web app also runs in a container, reachable from any device on your Tailscale network:
+
+```sh
+make docker-build
+make docker-serve DOCKER_AGENT="mcts:runs/supervised/20261225-170132/checkpoint_203279.pt@400"
+```
+
+Then open `http://100.107.160.12:1080` (this machine's Tailscale IP) from your phone or any other tailnet device. `runs/` is mounted read-only, so any checkpoint works without a rebuild; `DOCKER_PORT` changes the host port. The container runs CPU-only (this machine has no NVIDIA Container Toolkit installed — a policy move takes a few seconds on CPU, which is fine for casual play; add `--gpus all` to the `docker run` command if you install the toolkit).
+
 ## Layout
 
 ```
