@@ -1,0 +1,20 @@
+# Keep the build context small: the image only needs the source, the lock file, and the frontend.
+.venv
+.git
+.gitignore
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+runs
+results
+data
+docs
+tests
+configs
+Makefile
+temp-plan
+temp_hyperparameters_finetuning_results.rb
+scripts/web/node_modules
+Dockerfile
+.dockerignore

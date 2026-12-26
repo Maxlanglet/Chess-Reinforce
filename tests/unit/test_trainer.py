@@ -3,6 +3,7 @@ from pathlib import Path
 import chess
 import pytest
 import torch
+from sample_datasets import make_dataset
 
 from chess_reinforce.agents.factory import build_agent
 from chess_reinforce.evaluation.match import MatchResult
@@ -10,8 +11,9 @@ from chess_reinforce.game import GameRecord
 from chess_reinforce.training import trainer
 from chess_reinforce.training.alphazero_config import AlphaZeroConfig, load_config
 from chess_reinforce.training.gating import EvaluationReport
+from chess_reinforce.training.replay_buffer import MixedBatchSource
 from chess_reinforce.training.self_play_workers import SelfPlayPool
-from chess_reinforce.training.trainer import SelfPlayStats, build_network, game_seed, train
+from chess_reinforce.training.trainer import SelfPlayStats, build_batch_source, build_network, game_seed, train
 
 CPU = torch.device("cpu")
 
@@ -94,6 +96,34 @@ def test_warm_start_loads_the_checkpoint_weights(tmp_path: Path) -> None:
 
     saved = load(checkpoint)["network"]
     assert all(torch.equal(saved[name], value) for name, value in network.state_dict().items())
+
+
+# Supervised mix
+
+
+def test_build_batch_source_without_a_mix_is_the_buffer(tmp_path: Path) -> None:
+    config, _ = smoke(tmp_path)
+    buffer = trainer.ReplayBuffer(config.buffer.capacity)
+
+    assert build_batch_source(config, buffer) is buffer
+
+
+def test_build_batch_source_with_a_mix_wraps_the_dataset(tmp_path: Path, records) -> None:
+    dataset_dir = make_dataset(tmp_path / "data", records, shard_size=10)
+    config, _ = smoke(tmp_path, f'supervised_mix.directory="{dataset_dir.as_posix()}"')
+    buffer = trainer.ReplayBuffer(config.buffer.capacity)
+
+    source = build_batch_source(config, buffer)
+
+    assert isinstance(source, MixedBatchSource)
+    assert source.fraction == config.supervised_mix.fraction
+
+
+def test_finetune_run_with_a_supervised_mix_trains(tmp_path: Path, records) -> None:
+    dataset_dir = make_dataset(tmp_path / "data", records, shard_size=10)
+    run_dir = train(*smoke(tmp_path, f'supervised_mix.directory="{dataset_dir.as_posix()}"', "buffer.min_size=8"), device=CPU)
+
+    assert load(run_dir / "checkpoint_0002.pt")["steps_done"] == 4  # the mix never blocks training the way an empty buffer does
 
 
 # Self-play statistics
@@ -179,6 +209,7 @@ def test_self_play_uses_best_not_the_candidate(tmp_path: Path, monkeypatch: pyte
     assert all(player is players[0] for player in players)
     assert same_weights(players[0].state_dict(), initial)  # never promoted, so never trained
 
+
 def test_without_gating_the_latest_network_always_plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=0, losses=2))
     run_dir = train(*smoke(tmp_path, "evaluation.gating=false"), device=CPU)
@@ -193,9 +224,7 @@ def test_evaluation_games_are_saved(tmp_path: Path) -> None:
 
 
 def test_worker_pool_plays_reproducible_games() -> None:
-    config = AlphaZeroConfig.model_validate(
-        {"network": {"channels": 8, "num_layers": 1}, "mcts": {"num_simulations": 4}, "self_play": {"games_per_iteration": 3, "max_plies": 10, "workers": 2}}
-    )
+    config = AlphaZeroConfig.model_validate({"network": {"channels": 8, "num_layers": 1}, "mcts": {"num_simulations": 4}, "self_play": {"games_per_iteration": 3, "max_plies": 10, "workers": 2}})
     network = build_network(config, CPU).eval()
     seeds = [game_seed(config.seed, 0, index) for index in range(3)]
 

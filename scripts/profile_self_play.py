@@ -105,9 +105,7 @@ def microseconds_per_board(function: Callable[[list[chess.Board]], object], boar
     return (time.perf_counter() - start) / (BREAKDOWN_REPEATS * len(batches) * batch_size) * 1e6
 
 
-def breakdown(
-    positions: list[Position], network: torch.nn.Module, evaluator: NetworkEvaluator, mcts: MCTS, c_puct: float, ms_per_simulation: float, batch_size: int
-) -> None:
+def breakdown(positions: list[Position], network: torch.nn.Module, evaluator: NetworkEvaluator, mcts: MCTS, c_puct: float, ms_per_simulation: float, batch_size: int) -> None:
     device = next(network.parameters()).device
 
     def push_pop(board: chess.Board, move: chess.Move) -> None:

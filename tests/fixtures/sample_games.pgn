@@ -1,0 +1,89 @@
+[Event "Rated Rapid game"]
+[Site "https://lichess.org/sample01"]
+[Result "1-0"]
+[WhiteElo "2105"]
+[BlackElo "2050"]
+[TimeControl "600+0"]
+[Termination "Normal"]
+
+1. e4 { [%clk 0:10:00] } e5 { [%clk 0:10:00] } 2. Bc4 { [%clk 0:09:58] } Nc6 { [%clk 0:09:57] } 3. Qh5 { [%clk 0:09:55] } Nf6 { [%clk 0:09:50] } 4. Qxf7# { [%clk 0:09:53] } 1-0
+
+[Event "Rated Blitz game"]
+[Site "https://lichess.org/sample02"]
+[Result "0-1"]
+[WhiteElo "2210"]
+[BlackElo "2190"]
+[TimeControl "180+2"]
+[Termination "Time forfeit"]
+
+1. d4 d5 2. c4 e6 0-1
+
+[Event "Rated Blitz game"]
+[Site "https://lichess.org/sample03"]
+[Result "1-0"]
+[WhiteElo "2300"]
+[BlackElo "2250"]
+[TimeControl "300+0"]
+[Termination "Normal"]
+
+1. e4 e5 2. Ke3 Nc6 1-0
+
+[Event "Rated Rapid game"]
+[Site "https://lichess.org/sample04"]
+[Result "1/2-1/2"]
+[WhiteElo "2000"]
+[BlackElo "2000"]
+[TimeControl "900+10"]
+[Termination "Normal"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 1/2-1/2
+
+[Event "Rated Blitz game"]
+[Site "https://lichess.org/sample05"]
+[Result "0-1"]
+[WhiteElo "2400"]
+[BlackElo "2350"]
+[TimeControl "180+0"]
+[Termination "Normal"]
+
+1. e4 { [%eval 0.17] [%clk 0:03:00] } e5 { [%eval 0.2] [%clk 0:03:00] } 2. Nf3 { [%eval 0.18] } Nc6 { [%eval 0.21] } 3. Bb5 { [%eval 0.15] } a6 { [%eval 0.25] } 4. Ba4 { [%eval 0.2] } Nf6 { [%eval 0.22] } 5. O-O { [%eval 0.2] } Be7 { [%eval 0.24] } 6. Re1 { [%eval 0.19] } b5 { [%eval 0.21] } 7. Bb3 { [%eval 0.2] } d6 { [%eval 0.18] } 8. c3 { [%eval 0.17] } O-O { [%eval 0.2] } 9. h3 { [%eval 0.15] } Nb8 { [%eval 0.25] } 10. d4 { [%eval 0.22] } Nbd7 { [%eval 0.2] } 11. Qe2 { [%eval #-3] } 0-1
+
+[Event "Rated Rapid game"]
+[Site "https://lichess.org/sample06"]
+[Result "1-0"]
+[WhiteElo "1999"]
+[BlackElo "2300"]
+[TimeControl "600+5"]
+[Termination "Normal"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 1-0
+
+[Event "Rated Bullet game"]
+[Site "https://lichess.org/sample07"]
+[Result "1-0"]
+[WhiteElo "2500"]
+[BlackElo "2450"]
+[TimeControl "60+0"]
+[Termination "Normal"]
+
+1. e4 e5 2. Ke3 Nc6 1-0
+
+[Event "Rated Rapid game"]
+[Site "https://lichess.org/sample08"]
+[Result "0-1"]
+[WhiteElo "2100"]
+[BlackElo "?"]
+[TimeControl "600+0"]
+[Termination "Normal"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 0-1
+
+[Event "Rated Classical game"]
+[Site "https://lichess.org/sample09"]
+[Result "*"]
+[WhiteElo "2200"]
+[BlackElo "2200"]
+[TimeControl "1800+0"]
+[Termination "Unterminated"]
+
+1. e4 e5 2. Nf3 Nc6 *

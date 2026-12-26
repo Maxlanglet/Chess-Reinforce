@@ -54,6 +54,7 @@ def run_simulations(board: chess.Board, simulations: int, evaluator: Evaluator |
         simulate(root, board, evaluator or UniformEvaluator(), c_puct=1.5)
     return root
 
+
 def most_visited(root: MCTSNode) -> chess.Move:
     counts = root.visit_counts()
     return root.moves[max(range(len(counts)), key=counts.__getitem__)]
@@ -70,7 +71,6 @@ def root_with_visits(visits: list[int]) -> MCTSNode:
     return node_with_children({move: (0.1, count, 0.0) for move, count in zip(moves, visits, strict=True)}, visit_count=sum(visits) + 1)
 
 
-
 def assert_visit_counts_add_up(node: MCTSNode) -> None:
     if not node.is_expanded:
         return
@@ -78,6 +78,7 @@ def assert_visit_counts_add_up(node: MCTSNode) -> None:
     for child in node.children:
         if child is not None:
             assert_visit_counts_add_up(child)
+
 
 def node_with_children(children: dict[chess.Move, tuple[float, int, float]], visit_count: int) -> MCTSNode:
     """children: move -> (prior, visits, value_sum). A child with 0 visits stays uncreated, as in a real search."""
@@ -173,14 +174,14 @@ def test_a_search_only_creates_the_children_it_visits() -> None:
 
 
 def test_simulate_does_not_call_the_evaluator_on_a_finished_game() -> None:
-    root = MCTSNode() 
+    root = MCTSNode()
     simulate(root, chess.Board(WHITE_IS_MATED), FailingEvaluator(), c_puct=1.5)
     assert root.q == 1.0  # stored for the player who moved into the root: Black, who mated
     assert not root.is_expanded
 
 
 def test_simulate_expands_a_new_position() -> None:
-    root = MCTSNode() 
+    root = MCTSNode()
     simulate(root, chess.Board(), UniformEvaluator(), c_puct=1.5)
     assert root.is_expanded
     assert root.visit_count == 1
@@ -237,7 +238,7 @@ def test_simulate_restores_the_board() -> None:
 
 def test_simulate_restores_the_board_when_the_evaluator_raises() -> None:
     board = chess.Board()
-    root = MCTSNode() 
+    root = MCTSNode()
     evaluator = FailsOnSecondCall()
     simulate(root, board, evaluator, c_puct=1.5)
     with pytest.raises(RuntimeError):

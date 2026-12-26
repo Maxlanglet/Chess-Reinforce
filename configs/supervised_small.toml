@@ -1,0 +1,35 @@
+# Supervised run on Lichess games: 6x64 network, same size as the self-play network.
+# Top-level keys must come before the first [section].
+# Recipe from the sweeps (runs/sweeps/): 4e-3 beat every lower rate (clipping was the brake at low rates),
+# 8 epochs beat 1/2/4 with diminishing returns and no overfitting, value_coef 0.5 kept (0.25 strictly worse,
+# 1.0 trades policy for value; the ladder decides). 8 x 25,410 = 203,279 steps of 1024, about 70 min.
+
+seed = 0
+dataset = "2018-06"
+epochs = 8
+smoothing = 0.1
+validate_every = 1_000       # 49 validation batches each time: about 5% overhead
+val_positions = 50_000
+checkpoint_every = 5_000
+
+[data]
+min_rating = 2000
+speeds = ["blitz", "rapid", "classical"]
+terminations = ["Normal"]
+min_plies = 20
+min_eval_depth = 20
+raw_dir = "/media/max/Nouveau nom/data/raw"
+dataset_dir = "data/shards"
+
+[network]
+channels = 64
+num_layers = 6
+
+[learner]
+batch_size = 1024
+learning_rate = 4e-3         # sweep winner; at 1e-3 gradient clipping fired on every step
+weight_decay = 1e-4
+max_grad_norm = 1.0
+value_coef = 0.5             # 0.25 was strictly worse; 1.0 trades about 0.5 top-1 for a better value head (ladder decides)
+warmup_steps = 1_000         # 2% of the run
+min_lr_ratio = 0.05

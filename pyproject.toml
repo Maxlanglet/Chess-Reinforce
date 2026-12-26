@@ -9,11 +9,14 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "chess>=1.11.2",
+    "fastapi>=0.168.5",
     "loguru>=0.7.3",
     "numpy>=2.5.4",
     "pydantic-settings>=2.16.2",
     "tensorboard>=2.21.0",
     "torch>=2.15.0",
+    "uvicorn>=0.58.0",
+    "zstandard>=0.25.0",
 ]
 
 [project.scripts]
@@ -25,6 +28,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "ipython>=9.18.1",
     "pytest>=9.2.0",
     "ruff>=0.17.3",
 ]
