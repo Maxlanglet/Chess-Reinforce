@@ -137,7 +137,8 @@ def encode_board(board: chess.Board) -> np.ndarray:
     is_white_to_move = board.turn == chess.WHITE
 
     if not is_white_to_move:
-        board = board.mirror()  # no move stack present here, swaps colors and flips board
+        board = board.copy(stack=False)
+        board.apply_mirror()
 
     # Pieces planes
     planes = np.zeros((NUM_PLANES, 8, 8), dtype=np.float32)

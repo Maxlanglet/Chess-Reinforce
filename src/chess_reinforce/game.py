@@ -1,9 +1,12 @@
+from collections.abc import Generator
 from dataclasses import dataclass
 
 import chess
 import chess.pgn
 
-from chess_reinforce.agents.base import Agent
+from chess_reinforce.agents.base import Agent, SteppedAgent
+from chess_reinforce.algorithms.evaluator import Evaluation
+from chess_reinforce.algorithms.mcts import Request, run_batched
 from chess_reinforce.environment.chess_env import DEFAULT_MAX_PLIES, ChessEnvironment
 
 UNFINISHED_RESULT = "*"
@@ -55,6 +58,16 @@ def play_game(
     max_plies: int = DEFAULT_MAX_PLIES,
     start_fen: str | None = None,
 ) -> GameRecord:
+    return run_batched([play_game_steps(white, black, max_plies, start_fen)])[0]
+
+
+def play_game_steps(
+    white: Agent,
+    black: Agent,
+    max_plies: int = DEFAULT_MAX_PLIES,
+    start_fen: str | None = None,
+) -> Generator[Request, Evaluation, GameRecord]:
+    """play_game as a generator: a SteppedAgent's network requests are yielded, so many games can share batches."""
     env = ChessEnvironment(max_plies=max_plies)
     board = env.reset(start_fen)
     agents = {chess.WHITE: white, chess.BLACK: black}
@@ -62,7 +75,12 @@ def play_game(
     outcome: chess.Outcome | None = None
 
     while not env.is_over:
-        step = env.step(agents[board.turn].select_action(board))
+        agent = agents[board.turn]
+        if isinstance(agent, SteppedAgent):
+            move = yield from agent.select_action_steps(board)
+        else:
+            move = agent.select_action(board)
+        step = env.step(move)
         board = step.observation
         moves.append(board.peek())
         outcome = step.info["outcome"]

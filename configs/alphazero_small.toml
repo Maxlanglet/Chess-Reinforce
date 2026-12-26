@@ -2,7 +2,7 @@
 # Top-level keys must come before the first [section], or they belong to that section.
 
 iterations = 200
-steps_per_iteration = 80     # about 4 passes over each new sample: 32 games x ~150 plies x 4 / 256
+steps_per_iteration = 320     # about 4 passes over each new sample: 32 games x ~150 plies x 4 / 256
 checkpoint_every = 1
 seed = 0
 output_dir = "runs/alphazero"
@@ -20,9 +20,10 @@ dirichlet_epsilon = 0.25
 draw_contempt = 0.1
 
 [self_play]
-games_per_iteration = 32
+games_per_iteration = 128
 max_plies = 300
 sampling_plies = 30
+workers = 4
 
 [buffer]
 capacity = 100_000           # about 20 iterations of games, ~550 MB with float32 planes
@@ -38,8 +39,8 @@ warmup_steps = 200
 min_lr_ratio = 0.05
 
 [evaluation]
-every = 2
-pairs = 20                   # 40 games, both colours
+every = 5
+pairs = 10                   # 40 games, both colours
 gate_threshold = 0.55
 num_simulations = 100
 opening_plies = 4

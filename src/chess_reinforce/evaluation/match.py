@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 import chess
 
 from chess_reinforce.agents.base import Agent
-from chess_reinforce.game import GameRecord, play_game
+from chess_reinforce.algorithms.mcts import run_batched
+from chess_reinforce.game import GameRecord, play_game_steps
 
 
 @dataclass(frozen=True)
@@ -87,18 +88,25 @@ def play_match(
     seed: int = 0,
     opening_plies: int = 0,
 ) -> tuple[MatchResult, list[PlayedGame]]:
+    """All games are played side by side, so the network requests of MCTS agents are batched across games."""
     agent_label = agent_label or agent_name(agent)
     opponent_label = opponent_label or agent_name(opponent)
-    result = MatchResult(agent=agent_label, opponent=opponent_label)
-    games: list[PlayedGame] = []
     rng = random.Random(seed)
+    setups: list[tuple[bool, tuple[chess.Move, ...]]] = []  # (agent_is_white, opening) per game
     for _ in range(num_pairs):
         opening = random_openings(rng, opening_plies) if opening_plies else ()
-        fen = board_after(opening).fen() if opening else None
-        for agent_is_white in (True, False):
-            white, black = (agent, opponent) if agent_is_white else (opponent, agent)
-            white_label, black_label = (agent_label, opponent_label) if agent_is_white else (opponent_label, agent_label)
-            record = play_game(white, black, max_plies=max_plies, start_fen=fen)
-            result.add(record, agent_is_white)
-            games.append(PlayedGame(white_label, black_label, record, opening))
+        setups += [(True, opening), (False, opening)]
+
+    steps = []
+    for agent_is_white, opening in setups:
+        white, black = (agent, opponent) if agent_is_white else (opponent, agent)
+        steps.append(play_game_steps(white, black, max_plies=max_plies, start_fen=board_after(opening).fen() if opening else None))
+    records = run_batched(steps)
+
+    result = MatchResult(agent=agent_label, opponent=opponent_label)
+    games: list[PlayedGame] = []
+    for (agent_is_white, opening), record in zip(setups, records, strict=True):
+        white_label, black_label = (agent_label, opponent_label) if agent_is_white else (opponent_label, agent_label)
+        result.add(record, agent_is_white)
+        games.append(PlayedGame(white_label, black_label, record, opening))
     return result, games

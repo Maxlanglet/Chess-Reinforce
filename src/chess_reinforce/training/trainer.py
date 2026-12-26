@@ -1,6 +1,7 @@
 import copy
 import time
 from collections import Counter
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -18,7 +19,8 @@ from chess_reinforce.training.alphazero_config import AlphaZeroConfig, save_run_
 from chess_reinforce.training.gating import EvaluationReport, evaluate_candidate, save_eval_games, should_promote
 from chess_reinforce.training.learner import Learner
 from chess_reinforce.training.replay_buffer import ReplayBuffer
-from chess_reinforce.training.self_play_mcts import SelfPlayGame, play_self_play_game
+from chess_reinforce.training.self_play_mcts import SelfPlayGame, play_self_play_games
+from chess_reinforce.training.self_play_workers import SelfPlayPool
 from chess_reinforce.training.session import log_metrics, make_run_dir
 
 MODEL_NAME = "alpha_zero"
@@ -139,14 +141,17 @@ def save_best(run_dir: Path, best: AlphaZeroNetwork, config: AlphaZeroConfig, be
     return path
 
 
-def run_self_play(network: AlphaZeroNetwork, config: AlphaZeroConfig, iteration: int) -> list[SelfPlayGame]:
+def run_self_play(network: AlphaZeroNetwork, config: AlphaZeroConfig, iteration: int, pool: SelfPlayPool | None = None) -> tuple[list[SelfPlayGame], float]:
+    """The games, and the mean number of boards per network call: below games_per_iteration once games start to finish."""
+    seeds = [game_seed(config.seed, iteration, index) for index in range(config.self_play.games_per_iteration)]
+    if pool is not None:
+        return pool.play(network, seeds)
+
     network.eval()
     evaluator = NetworkEvaluator(network)
-    games: list[SelfPlayGame] = []
-    for index in range(config.self_play.games_per_iteration):
-        mcts = MCTS(evaluator, config.mcts, seed=game_seed(config.seed, iteration, index))
-        games.append(play_self_play_game(mcts, config.self_play.max_plies, config.self_play.sampling_plies))
-    return games
+    searches = [MCTS(evaluator, config.mcts, seed=seed) for seed in seeds]
+    games = play_self_play_games(searches, evaluator, config.self_play.max_plies, config.self_play.sampling_plies)
+    return games, evaluator.boards / evaluator.calls
 
 
 def format_duration(seconds: float) -> str:
@@ -182,7 +187,8 @@ def save_games(path: Path, games: list[SelfPlayGame], iteration: int) -> None:
 def describe(iteration: int, config: AlphaZeroConfig, stats: SelfPlayStats, metrics: dict[str, float]) -> str:
     line = (
         f"iter {iteration:>4}/{config.iterations} | W/D/B/T {stats.white_wins}/{stats.draws}/{stats.black_wins}/{stats.unfinished}"
-        f" | draws {stats.draw_rate:.0%} | len {stats.plies / stats.games:>5.1f} | buffer {int(metrics['buffer/size'])}"
+        f" | draws {stats.draw_rate:.0%} | len {stats.plies / stats.games:>5.1f} | batch {metrics['self_play/mean_batch_size']:>4.1f}"
+        f" | buffer {int(metrics['buffer/size'])}"
     )
     if "learn/policy_kl" not in metrics:
         return line + " | filling buffer"
@@ -201,9 +207,10 @@ def run_iteration(
     rng: np.random.Generator,
     config: AlphaZeroConfig,
     run_dir: Path,
+    pool: SelfPlayPool | None,
 ) -> tuple[SelfPlayStats, dict[str, float]]:
     start = time.perf_counter()
-    games = run_self_play(player, config, iteration)
+    games, mean_batch_size = run_self_play(player, config, iteration, pool)
     stats = SelfPlayStats.from_records([game.record for game in games], time.perf_counter() - start)
 
     new_samples = sum(len(game.samples) for game in games)
@@ -211,7 +218,11 @@ def run_iteration(
         buffer.extend(game.samples)
     save_games(run_dir / "games" / f"iteration_{iteration + 1:04d}.pgn", games, iteration + 1)
 
-    metrics = stats.as_metrics() | {"buffer/size": float(len(buffer)), "buffer/total_added": float(buffer.total_added)}
+    metrics = stats.as_metrics() | {
+        "self_play/mean_batch_size": mean_batch_size,
+        "buffer/size": float(len(buffer)),
+        "buffer/total_added": float(buffer.total_added),
+    }
     if len(buffer) < config.buffer.min_size:
         return stats, metrics
 
@@ -247,30 +258,31 @@ def train(config: AlphaZeroConfig, source: Path, device: torch.device | None = N
     iterations_done = 0
     training_start = time.perf_counter()
     try:
-        for iteration in range(config.iterations):
-            iteration_start = time.perf_counter()
-            stats, metrics = run_iteration(iteration, best, learner, buffer, rng, config, run_dir)
-            iterations_done = iteration + 1
-            now = time.perf_counter()
-            timing = describe_time(now - iteration_start, now - training_start, iterations_done, config.iterations)
-            logger.info("{} | {}", describe(iterations_done, config, stats, metrics), timing)
+        with SelfPlayPool(config, device) if config.self_play.workers > 1 else nullcontext() as pool:
+            for iteration in range(config.iterations):
+                iteration_start = time.perf_counter()
+                stats, metrics = run_iteration(iteration, best, learner, buffer, rng, config, run_dir, pool)
+                iterations_done = iteration + 1
+                now = time.perf_counter()
+                timing = describe_time(now - iteration_start, now - training_start, iterations_done, config.iterations)
+                logger.info("{} | {}", describe(iterations_done, config, stats, metrics), timing)
 
-            if learner.steps_done > 0 and iterations_done % config.evaluation.every == 0:
-                report, promoted = run_evaluation(iterations_done, network, best, config, run_dir)
-                if promoted:
-                    best_iteration, promotions = iterations_done, promotions + 1
-                    save_best(run_dir, best, config, best_iteration)
-                metrics |= report.as_metrics() | {"eval/promoted": float(promoted)}
-                logger.info(describe_eval(iterations_done, report, promoted, best_iteration))
+                if learner.steps_done > 0 and iterations_done % config.evaluation.every == 0:
+                    report, promoted = run_evaluation(iterations_done, network, best, config, run_dir)
+                    if promoted:
+                        best_iteration, promotions = iterations_done, promotions + 1
+                        save_best(run_dir, best, config, best_iteration)
+                    metrics |= report.as_metrics() | {"eval/promoted": float(promoted)}
+                    logger.info(describe_eval(iterations_done, report, promoted, best_iteration))
 
-            metrics |= {
-                "eval/best_iteration": float(best_iteration),
-                "eval/promotions": float(promotions),
-                "time/iteration_seconds": time.perf_counter() - iteration_start,  # evaluation included
-            }
-            log_metrics(writer, metrics, iterations_done)
-            if iterations_done % config.checkpoint_every == 0:
-                save_checkpoint(run_dir, network, learner, config, iterations_done)
+                metrics |= {
+                    "eval/best_iteration": float(best_iteration),
+                    "eval/promotions": float(promotions),
+                    "time/iteration_seconds": time.perf_counter() - iteration_start,  # evaluation included
+                }
+                log_metrics(writer, metrics, iterations_done)
+                if iterations_done % config.checkpoint_every == 0:
+                    save_checkpoint(run_dir, network, learner, config, iterations_done)
     finally:
         save_checkpoint(run_dir, network, learner, config, iterations_done)  # also after Ctrl+C or a crash
         writer.close()

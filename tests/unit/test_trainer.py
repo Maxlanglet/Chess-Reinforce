@@ -5,12 +5,13 @@ import pytest
 import torch
 
 from chess_reinforce.agents.factory import build_agent
-from chess_reinforce.game import GameRecord
-from chess_reinforce.training.alphazero_config import AlphaZeroConfig, load_config
-from chess_reinforce.training.trainer import SelfPlayStats, build_network, game_seed, train
 from chess_reinforce.evaluation.match import MatchResult
+from chess_reinforce.game import GameRecord
 from chess_reinforce.training import trainer
+from chess_reinforce.training.alphazero_config import AlphaZeroConfig, load_config
 from chess_reinforce.training.gating import EvaluationReport
+from chess_reinforce.training.self_play_workers import SelfPlayPool
+from chess_reinforce.training.trainer import SelfPlayStats, build_network, game_seed, train
 
 CPU = torch.device("cpu")
 
@@ -143,7 +144,7 @@ def same_weights(a: dict, b: dict) -> bool:
 
 def test_winning_candidate_becomes_best(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=2, losses=0))
-    run_dir = train(*smoke(tmp_path), device=CPU)
+    run_dir = train(*smoke(tmp_path, "evaluation.gating=true"), device=CPU)
 
     best = load(run_dir / "best.pt")
     assert best["iteration"] == 2
@@ -152,7 +153,7 @@ def test_winning_candidate_becomes_best(tmp_path: Path, monkeypatch: pytest.Monk
 
 def test_losing_candidate_leaves_best_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=0, losses=2))
-    config, source = smoke(tmp_path)
+    config, source = smoke(tmp_path, "evaluation.gating=true")
     run_dir = train(config, source, device=CPU)
 
     best = load(run_dir / "best.pt")
@@ -166,17 +167,22 @@ def test_self_play_uses_best_not_the_candidate(tmp_path: Path, monkeypatch: pyte
     players = []
     original = trainer.run_self_play
 
-    def spy(network, config, iteration):
+    def spy(network, config, iteration, pool=None):
         players.append(network)
-        return original(network, config, iteration)
+        return original(network, config, iteration, pool)
 
     monkeypatch.setattr(trainer, "run_self_play", spy)
-    config, source = smoke(tmp_path)
+    config, source = smoke(tmp_path, "evaluation.gating=true")
     train(config, source, device=CPU)
 
     initial = build_network(config, CPU).state_dict()
     assert all(player is players[0] for player in players)
     assert same_weights(players[0].state_dict(), initial)  # never promoted, so never trained
+
+def test_without_gating_the_latest_network_always_plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=0, losses=2))
+    run_dir = train(*smoke(tmp_path, "evaluation.gating=false"), device=CPU)
+    assert load(run_dir / "best.pt")["iteration"] == 2
 
 
 def test_evaluation_games_are_saved(tmp_path: Path) -> None:
@@ -184,3 +190,24 @@ def test_evaluation_games_are_saved(tmp_path: Path) -> None:
 
     assert (run_dir / "best.pt").exists()
     assert (run_dir / "games" / "eval_0001.pgn").read_text().count("[Event ") == 2 + 2 * 2  # gate pair + 2 baseline pairs
+
+
+def test_worker_pool_plays_reproducible_games() -> None:
+    config = AlphaZeroConfig.model_validate(
+        {"network": {"channels": 8, "num_layers": 1}, "mcts": {"num_simulations": 4}, "self_play": {"games_per_iteration": 3, "max_plies": 10, "workers": 2}}
+    )
+    network = build_network(config, CPU).eval()
+    seeds = [game_seed(config.seed, 0, index) for index in range(3)]
+
+    with SelfPlayPool(config, CPU) as pool:
+        first, mean_batch = pool.play(network, seeds)
+        second, _ = pool.play(network, seeds)
+
+    assert len(first) == 3
+    assert [game.record for game in first] == [game.record for game in second]
+    assert 1.0 <= mean_batch <= 2.0  # worker 0 plays 2 games, worker 1 plays 1
+
+
+def test_training_runs_with_workers(tmp_path: Path) -> None:
+    run_dir = train(*smoke(tmp_path, "self_play.workers=2"), device=CPU)
+    assert (run_dir / "checkpoint_0002.pt").exists()

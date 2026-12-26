@@ -1,9 +1,11 @@
+from collections.abc import Generator
 from dataclasses import dataclass
 
 import chess
 import numpy as np
 
-from chess_reinforce.algorithms.mcts import MCTS
+from chess_reinforce.algorithms.evaluator import Evaluation, Evaluator
+from chess_reinforce.algorithms.mcts import MCTS, run_batched, run_with, tagged
 from chess_reinforce.algorithms.reinforce import outcome_for_agent
 from chess_reinforce.environment.chess_env import ChessEnvironment
 from chess_reinforce.environment.encoding import dense_policy, encode_board
@@ -44,6 +46,20 @@ def play_self_play_game(
     sampling_plies: int = 30,
     start_fen: str | None = None,
 ) -> SelfPlayGame:
+    return run_with(self_play_steps(mcts, max_plies, sampling_plies, start_fen), mcts.evaluator)
+
+
+def play_self_play_games(searches: list[MCTS], evaluator: Evaluator, max_plies: int, sampling_plies: int = 30) -> list[SelfPlayGame]:
+    """One game per MCTS, all played side by side with batched network calls."""
+    return run_batched([tagged(self_play_steps(mcts, max_plies, sampling_plies), evaluator) for mcts in searches])
+
+
+def self_play_steps(
+    mcts: MCTS,
+    max_plies: int,
+    sampling_plies: int = 30,
+    start_fen: str | None = None,
+) -> Generator[chess.Board, Evaluation, SelfPlayGame]:
     env = ChessEnvironment(max_plies)
     board = env.reset(start_fen)
     outcome = board.outcome(claim_draw=True)
@@ -52,7 +68,7 @@ def play_self_play_game(
     moves: list[chess.Move] = []
 
     while not env.is_over:
-        root = mcts.search(board, add_noise=True)
+        root = yield from mcts.search_steps(board, add_noise=True)
         indices, shares = mcts.policy_target(root, board)
         pending.append((encode_board(board), indices, shares, board.turn))
 
