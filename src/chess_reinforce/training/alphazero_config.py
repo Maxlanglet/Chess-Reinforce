@@ -1,15 +1,17 @@
-import copy
-import shutil
-import tomllib
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from chess_reinforce.algorithms.mcts_config import MCTSConfig
-
-STRICT = ConfigDict(frozen=True, extra="forbid")  # unknown keys are errors: a typo must not silently keep a default
+from chess_reinforce.config_loading import (  # noqa: F401  re-exported for existing callers
+    STRICT,
+    ConfigOverrideError,
+    apply_overrides,
+    load_toml_config,
+    parse_value,
+    save_run_config,
+)
 
 
 class NetworkConfig(BaseModel):
@@ -28,6 +30,8 @@ class SelfPlayGamesConfig(BaseModel):
     max_plies: int = Field(default=300, ge=1)
     sampling_plies: int = Field(default=30, ge=0)  # temperature 1 for this many plies, then the most visited move
     workers: int = Field(default=1, ge=1)
+    q_weight: float = Field(default=0.0, ge=0, le=1)  # value target = (1 - w) * game result + w * root search value
+    truncation_scale: float | None = Field(default=None, gt=0)  # cut games: z = tanh(material / scale); None keeps 0
 
     @model_validator(mode="after")
     def check_num_workers(self) -> "SelfPlayGamesConfig":
@@ -53,6 +57,18 @@ class LearnerConfig(BaseModel):
     value_coef: float = Field(default=1.0, ge=0)
     warmup_steps: int = Field(default=200, ge=0)
     min_lr_ratio: float = Field(default=0.05, ge=0, le=1)
+    kl_threshold: float | None = Field(default=None, gt=0)  # stop the iteration once the mean policy KL per step crosses this; None disables the cap
+
+
+class SupervisedMixConfig(BaseModel):
+    """Replay supervised positions alongside self-play samples: the fine-tuning anchor against forgetting (docs/supervised/09_finetuning.md)."""
+
+    model_config = STRICT
+
+    directory: Path = Path("data/shards/2018-06")
+    split: str = "train"
+    fraction: float = Field(default=0.25, gt=0, lt=1)  # share of each batch drawn from the dataset instead of the replay buffer
+    smoothing: float = Field(default=0.0, ge=0, lt=1)  # label smoothing for the dataset's policy targets, as in the supervised run
 
 
 class EvaluationConfig(BaseModel):
@@ -61,6 +77,8 @@ class EvaluationConfig(BaseModel):
     every: int = Field(default=1, ge=1)  # iterations between evaluation matches
     pairs: int = Field(default=20, ge=1)  # candidate vs best; one pair = one game with each colour
     gate_threshold: float = Field(default=0.55, gt=0.5, le=1)  # the candidate replaces best at or above this score
+    consecutive_passes: int = Field(default=1, ge=1)  # promotions need this many passing evaluations in a row; a single lucky match no longer replaces best
+    anchor_threshold: float = Field(default=0.5, gt=0, le=1)  # the candidate must also hold at least this score against the iteration-0 network to be promoted; 1.0 disables the anchor
     num_simulations: int = Field(default=100, ge=2)
     opening_plies: int = Field(default=4, ge=0)  # random opening moves, otherwise noiseless games repeat
     baseline_pairs: int = Field(default=5, ge=0)  # games against random and material; 0 disables them
@@ -85,6 +103,7 @@ class AlphaZeroConfig(BaseModel):
     buffer: BufferConfig = Field(default_factory=BufferConfig)
     learner: LearnerConfig = Field(default_factory=LearnerConfig)
     evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
+    supervised_mix: SupervisedMixConfig | None = None  # None: self-play only; set to mix supervised positions into every batch
 
     @property
     def total_steps(self) -> int:
@@ -101,41 +120,5 @@ class AlphaZeroConfig(BaseModel):
         return self
 
 
-class ConfigOverrideError(ValueError):
-    pass
-
-
-def parse_value(text: str) -> Any:
-    """Read an override value with TOML's rules (3e-4 -> float, true -> bool); anything else stays a string."""
-    try:
-        return tomllib.loads(f"value = {text}")["value"]
-    except tomllib.TOMLDecodeError:
-        return text
-
-
-def apply_overrides(data: dict[str, Any], overrides: Sequence[str]) -> dict[str, Any]:
-    """Apply 'section.key=value' overrides to the raw TOML data. Unknown keys are left for pydantic to reject."""
-    result = copy.deepcopy(data)
-    for override in overrides:
-        path, sep, text = override.partition("=")
-        if not sep or not path:
-            raise ConfigOverrideError(f"Expected KEY=VALUE, got {override!r}")
-        *sections, key = path.strip().split(".")
-        node = result
-        for section in sections:
-            node = node.setdefault(section, {})
-            if not isinstance(node, dict):
-                raise ConfigOverrideError(f"{section!r} in {path!r} is a value, not a section")
-        node[key] = parse_value(text.strip())
-    return result
-
-
 def load_config(path: Path, overrides: Sequence[str] = ()) -> AlphaZeroConfig:
-    with path.open("rb") as file:
-        data = tomllib.load(file)
-    return AlphaZeroConfig.model_validate(apply_overrides(data, overrides))
-
-
-def save_run_config(config: AlphaZeroConfig, source: Path, run_dir: Path) -> None:
-    shutil.copyfile(source, run_dir / "config.toml")  # as written, with its comments
-    (run_dir / "config.resolved.json").write_text(config.model_dump_json(indent=2))  # defaults and --set overrides applied
+    return load_toml_config(AlphaZeroConfig, path, overrides)

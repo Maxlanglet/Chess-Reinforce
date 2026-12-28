@@ -12,7 +12,7 @@ from chess_reinforce.algorithms.evaluator import NetworkEvaluator
 from chess_reinforce.algorithms.mcts import MCTS
 from chess_reinforce.algorithms.mcts_config import MCTSConfig
 from chess_reinforce.models.alphazero_network import AlphaZeroNetwork
-from chess_reinforce.training.alphazero_config import AlphaZeroConfig
+from chess_reinforce.training.alphazero_config import AlphaZeroConfig, SelfPlayGamesConfig
 from chess_reinforce.training.self_play_mcts import SelfPlayGame, play_self_play_games
 
 _network: AlphaZeroNetwork | None = None  # one per worker process, built once by the initializer
@@ -25,12 +25,20 @@ def _init_worker(network_config: dict[str, Any], device: str) -> None:
     _network = AlphaZeroNetwork(**network_config).to(device).eval()
 
 
-def _play_games(state: dict[str, torch.Tensor], mcts: MCTSConfig, seeds: list[int], max_plies: int, sampling_plies: int) -> tuple[list[SelfPlayGame], int, int]:
+def _play_games(state: dict[str, torch.Tensor], mcts: MCTSConfig, seeds: list[int], settings: SelfPlayGamesConfig) -> tuple[list[SelfPlayGame], int, int]:
     """Runs inside a worker: one game per seed, all batched together."""
     assert _network is not None, "_init_worker did not run"
     _network.load_state_dict(state)
     evaluator = NetworkEvaluator(_network)
-    games = play_self_play_games([MCTS(evaluator, mcts, seed=seed) for seed in seeds], evaluator, max_plies, sampling_plies)
+    games = play_self_play_games(
+        [MCTS(evaluator, mcts, seed=seed) for seed in seeds],
+        evaluator,
+        settings.max_plies,
+        settings.sampling_plies,
+        q_weight=settings.q_weight,
+        truncation_scale=settings.truncation_scale,
+    )
+
     return games, evaluator.calls, evaluator.boards
 
 
@@ -51,8 +59,7 @@ class SelfPlayPool:
         """One game per seed, in the order of the seeds, and the mean batch size over all workers."""
         state = {name: tensor.cpu() for name, tensor in network.state_dict().items()}  # CPU tensors pickle safely
         shares = [list(range(worker, len(seeds), self._workers)) for worker in range(self._workers)]
-        settings = self._config.self_play
-        futures = [self._executor.submit(_play_games, state, self._config.mcts, [seeds[i] for i in share], settings.max_plies, settings.sampling_plies) for share in shares]
+        futures = [self._executor.submit(_play_games, state, self._config.mcts, [seeds[i] for i in share], self._config.self_play) for share in shares]
 
         games: list[SelfPlayGame | None] = [None] * len(seeds)
         calls = boards = 0

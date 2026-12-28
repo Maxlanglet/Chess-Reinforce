@@ -6,7 +6,7 @@ from torch import nn
 
 from chess_reinforce.algorithms.alphazero_loss import alphazero_loss
 from chess_reinforce.training.alphazero_config import LearnerConfig
-from chess_reinforce.training.replay_buffer import Batch, ReplayBuffer
+from chess_reinforce.training.replay_buffer import Batch, BatchSource
 
 
 class LearnerError(Exception):
@@ -55,16 +55,19 @@ class Learner:
         )
         self.steps_done = 0
 
-    def train_step(self, buffer: ReplayBuffer, num_steps: int, rng: np.random.Generator) -> dict[str, float]:
+    def train_step(self, buffer: BatchSource, num_steps: int, rng: np.random.Generator) -> dict[str, float]:
         if num_steps < 1:
             raise LearnerError(f"num_steps must be at least 1, got {num_steps}")
 
         self._network.train()
         history: list[dict[str, float]] = []
+        threshold = self._config.kl_threshold
 
         try:
             for _ in range(num_steps):
                 history.append(self._step(buffer.sample_batch(self._config.batch_size, rng)))
+                if threshold is not None and len(history) >= 4 and sum(step["policy_kl"] for step in history) / len(history) > threshold:
+                    break  # the iteration moved the policy far enough; the remaining steps would only drift further
         finally:
             self._network.eval()
 

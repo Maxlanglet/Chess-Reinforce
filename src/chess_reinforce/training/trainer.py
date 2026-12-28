@@ -18,7 +18,7 @@ from chess_reinforce.models.alphazero_network import AlphaZeroNetwork
 from chess_reinforce.training.alphazero_config import AlphaZeroConfig, save_run_config
 from chess_reinforce.training.gating import EvaluationReport, evaluate_candidate, save_eval_games, should_promote
 from chess_reinforce.training.learner import Learner
-from chess_reinforce.training.replay_buffer import ReplayBuffer
+from chess_reinforce.training.replay_buffer import BatchSource, MixedBatchSource, ReplayBuffer
 from chess_reinforce.training.self_play_mcts import SelfPlayGame, play_self_play_games
 from chess_reinforce.training.self_play_workers import SelfPlayPool
 from chess_reinforce.training.session import log_metrics, make_run_dir
@@ -84,7 +84,7 @@ class SelfPlayStats:
             "self_play/draws": float(self.draws),
             "self_play/unfinished": float(self.unfinished),
             "self_play/draw_rate": self.draw_rate,
-            "self_play/zero_z_rate": self.zero_z_rate,
+            "self_play/unscored_rate": self.zero_z_rate,
             "self_play/game_length": self.plies / self.games,
             "time/self_play_seconds": self.seconds,
             "time/plies_per_second": self.plies / self.seconds if self.seconds > 0 else 0.0,
@@ -150,7 +150,15 @@ def run_self_play(network: AlphaZeroNetwork, config: AlphaZeroConfig, iteration:
     network.eval()
     evaluator = NetworkEvaluator(network)
     searches = [MCTS(evaluator, config.mcts, seed=seed) for seed in seeds]
-    games = play_self_play_games(searches, evaluator, config.self_play.max_plies, config.self_play.sampling_plies)
+    games = play_self_play_games(
+        searches,
+        evaluator,
+        config.self_play.max_plies,
+        config.self_play.sampling_plies,
+        q_weight=config.self_play.q_weight,
+        truncation_scale=config.self_play.truncation_scale,
+    )
+
     return games, evaluator.boards / evaluator.calls
 
 
@@ -199,6 +207,19 @@ def describe(iteration: int, config: AlphaZeroConfig, stats: SelfPlayStats, metr
     )
 
 
+def build_batch_source(config: AlphaZeroConfig, buffer: ReplayBuffer) -> BatchSource:
+    """The learner's data: the replay buffer alone, or mixed with supervised positions during fine-tuning."""
+    mix = config.supervised_mix
+    if mix is None:
+        return buffer
+
+    from chess_reinforce.supervised.dataset import PositionDataset  # heavy imports only when a mix is configured
+
+    dataset = PositionDataset(mix.directory, mix.split, smoothing=mix.smoothing)
+    logger.info("supervised mix: {:.0%} of every batch from {} ({} records)", mix.fraction, mix.directory, len(dataset))
+    return MixedBatchSource(buffer, dataset, mix.fraction)
+
+
 def run_iteration(
     iteration: int,
     player: AlphaZeroNetwork,
@@ -208,6 +229,7 @@ def run_iteration(
     config: AlphaZeroConfig,
     run_dir: Path,
     pool: SelfPlayPool | None,
+    batch_source: BatchSource | None = None,
 ) -> tuple[SelfPlayStats, dict[str, float]]:
     start = time.perf_counter()
     games, mean_batch_size = run_self_play(player, config, iteration, pool)
@@ -227,7 +249,7 @@ def run_iteration(
         return stats, metrics
 
     start = time.perf_counter()
-    diagnostics = learner.train_step(buffer, config.steps_per_iteration, rng)
+    diagnostics = learner.train_step(batch_source if batch_source is not None else buffer, config.steps_per_iteration, rng)
     metrics |= {f"learn/{name}": value for name, value in diagnostics.items()}
     metrics |= {
         "learn/steps_done": float(learner.steps_done),
@@ -245,11 +267,13 @@ def train(config: AlphaZeroConfig, source: Path, device: torch.device | None = N
 
     network = build_network(config, device)
     best = copy.deepcopy(network).eval()
-    best_iteration, promotions = 0, 0
+    anchor = copy.deepcopy(network).eval()  # the iteration-0 weights, never updated: drift shows up as a falling score against it
+    best_iteration, promotions, passes_in_row = 0, 0, 0
     save_best(run_dir, best, config, best_iteration)
 
     learner = Learner(network, config.learner, config.total_steps, device)
     buffer = ReplayBuffer(config.buffer.capacity)
+    batch_source = build_batch_source(config, buffer)
     rng = np.random.default_rng(config.seed)
     writer = SummaryWriter(log_dir=run_dir)
     writer.add_text("config", f"```json\n{config.model_dump_json(indent=2)}\n```")
@@ -261,19 +285,23 @@ def train(config: AlphaZeroConfig, source: Path, device: torch.device | None = N
         with SelfPlayPool(config, device) if config.self_play.workers > 1 else nullcontext() as pool:
             for iteration in range(config.iterations):
                 iteration_start = time.perf_counter()
-                stats, metrics = run_iteration(iteration, best, learner, buffer, rng, config, run_dir, pool)
+                player = best if config.evaluation.gating else network
+                stats, metrics = run_iteration(iteration, player, learner, buffer, rng, config, run_dir, pool, batch_source)
                 iterations_done = iteration + 1
                 now = time.perf_counter()
                 timing = describe_time(now - iteration_start, now - training_start, iterations_done, config.iterations)
                 logger.info("{} | {}", describe(iterations_done, config, stats, metrics), timing)
 
                 if learner.steps_done > 0 and iterations_done % config.evaluation.every == 0:
-                    report, promoted = run_evaluation(iterations_done, network, best, config, run_dir)
-                    if promoted:
-                        best_iteration, promotions = iterations_done, promotions + 1
+                    report, gate_passed = run_evaluation(iterations_done, network, best, anchor, config, run_dir)
+                    passes_in_row = passes_in_row + 1 if gate_passed else 0
+                    promoted_now = gate_passed and passes_in_row >= config.evaluation.consecutive_passes
+                    if promoted_now:
+                        best.load_state_dict(network.state_dict())
+                        best_iteration, promotions, passes_in_row = iterations_done, promotions + 1, 0
                         save_best(run_dir, best, config, best_iteration)
-                    metrics |= report.as_metrics() | {"eval/promoted": float(promoted)}
-                    logger.info(describe_eval(iterations_done, report, promoted, best_iteration))
+                    metrics |= report.as_metrics() | {"eval/promoted": float(promoted_now), "eval/passes_in_row": float(passes_in_row)}
+                    logger.info(describe_eval(iterations_done, report, gate_passed, passes_in_row, promoted_now, best_iteration))
 
                 metrics |= {
                     "eval/best_iteration": float(best_iteration),
@@ -289,19 +317,21 @@ def train(config: AlphaZeroConfig, source: Path, device: torch.device | None = N
     return run_dir
 
 
-def run_evaluation(iterations_done: int, candidate: AlphaZeroNetwork, best: AlphaZeroNetwork, config: AlphaZeroConfig, run_dir: Path) -> tuple[EvaluationReport, bool]:
+def run_evaluation(iterations_done: int, candidate: AlphaZeroNetwork, best: AlphaZeroNetwork, anchor: AlphaZeroNetwork, config: AlphaZeroConfig, run_dir: Path) -> tuple[EvaluationReport, bool]:
+    """Returns the report and whether the candidate passed the gate (vs best and vs anchor); promotion itself is decided by the caller."""
     seed = game_seed(config.seed, iterations_done, 0, stream=EVAL_STREAM)
-    report = evaluate_candidate(candidate, best, config, seed)
+    report = evaluate_candidate(candidate, best, config, seed, anchor)
     save_eval_games(run_dir / "games" / f"eval_{iterations_done:04d}.pgn", report.games)
-    promoted = not config.evaluation.gating or should_promote(report.gate, config.evaluation.gate_threshold)
-    if promoted:
-        best.load_state_dict(candidate.state_dict())  # copies values, batch-norm statistics included; no shared tensors
-    return report, promoted
+    passed = not config.evaluation.gating or should_promote(report.gate, config.evaluation.gate_threshold, report.anchor, config.evaluation.anchor_threshold)
+    return report, passed
 
 
-def describe_eval(iterations_done: int, report: EvaluationReport, promoted: bool, best_iteration: int) -> str:
+def describe_eval(iterations_done: int, report: EvaluationReport, gate_passed: bool, passes_in_row: int, promoted: bool, best_iteration: int) -> str:
     gate = report.gate
     line = f"eval @ {iterations_done:>4} | vs best {gate.score:.0%} (W/D/L/T {gate.wins}/{gate.draws}/{gate.losses}/{gate.unfinished})"
+    if report.anchor is not None:
+        line += f" | vs anchor {report.anchor.score:.0%}"
     line += "".join(f" | {label} {result.score:.0%}" for label, result in report.baselines.items())
+    line += f" | passed {passes_in_row}" if gate_passed and not promoted else ""
     line += " | PROMOTED" if promoted else f" | best stays iteration {best_iteration}"
     return line + f" | took {format_duration(report.seconds)}"

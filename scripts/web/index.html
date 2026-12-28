@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#2b2b2b" />
+    <title>Chess Reinforce — play the network</title>
+    <link rel="stylesheet" href="chessboard.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <h1>Chess Reinforce</h1>
+        <div class="agent-info" id="agent-info">loading…</div>
+
+        <div class="eval-panel" id="eval-panel">
+          <div class="eval-label">Network eval (white)</div>
+          <div class="eval-bar-track">
+            <div class="eval-bar-fill" id="eval-fill"></div>
+            <div class="eval-bar-mid"></div>
+          </div>
+          <div class="eval-value" id="eval-value">0.00</div>
+        </div>
+
+        <div class="stats-panel">
+          <h2>Network's favourite moves</h2>
+          <table class="moves-table">
+            <thead>
+              <tr><th>Move</th><th>Prob</th></tr>
+            </thead>
+            <tbody id="top-moves"></tbody>
+          </table>
+        </div>
+
+        <div class="controls">
+          <button id="undo">Undo</button>
+          <button id="reset">New game</button>
+          <button id="flip">Flip board</button>
+          <button id="toggle-eval">Hide eval</button>
+          <button id="play-as">Play as: White</button>
+        </div>
+
+        <div class="status" id="status">Your move.</div>
+      </aside>
+
+      <main class="board-area">
+        <div id="board"></div>
+      </main>
+    </div>
+
+    <script src="jquery.min.js"></script>
+    <script src="chessboard.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

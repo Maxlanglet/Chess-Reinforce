@@ -120,6 +120,24 @@ def test_rejects_zero_steps() -> None:
         learner.train_step(real_buffer(16), num_steps=0, rng=np.random.default_rng(0))
 
 
+def test_kl_threshold_stops_the_iteration_early() -> None:
+    config = LearnerConfig(batch_size=8, warmup_steps=0, kl_threshold=1e-9)
+    learner = Learner(tiny_network(), config, total_steps=10, device=CPU)
+
+    diagnostics = learner.train_step(real_buffer(16), num_steps=10, rng=np.random.default_rng(0))
+
+    assert 4 <= learner.steps_done < 10  # the check needs at least 4 steps, then fires on the first crossing
+    assert diagnostics["policy_kl"] > 1e-9
+
+
+def test_kl_threshold_disabled_runs_every_step() -> None:
+    learner = Learner(tiny_network(), LearnerConfig(batch_size=8, warmup_steps=0, kl_threshold=None), total_steps=10, device=CPU)
+
+    learner.train_step(real_buffer(16), num_steps=10, rng=np.random.default_rng(0))
+
+    assert learner.steps_done == 10
+
+
 # The overfit test: if the pipeline can't memorise 24 positions, something between buffer and optimizer is broken
 
 

@@ -1,0 +1,63 @@
+# Self-play fine-tuning, second attempt (docs/supervised/09_finetuning.md, docs/supervised/10_finetuning_phase2.md).
+# The first run regressed ~70 Elo vs its warm-start checkpoint: the gate promoted on noise
+# (10-pair matches, SE ~11%), policy_kl sat at ~0.5 every iteration, and top1/vloss never moved.
+# Fixes here: 40-pair gate + consecutive passes + fixed anchor, a KL cap, and a 4x lower learning rate.
+# Keep/discard stays the Stockfish ladder; the gate is a sanity check with real statistical weight.
+# Top-level keys must come before the first [section], or they belong to that section.
+
+iterations = 200
+steps_per_iteration = 320
+checkpoint_every = 10
+seed = 0
+output_dir = "runs/alphazero_finetune"
+init_checkpoint = "runs/supervised/20261225-170132/checkpoint_203279.pt"   # 8-epoch recipe, val top-1 53.2%
+
+[network]                    # must match the checkpoint exactly: load_state_dict is strict
+channels = 64
+num_layers = 6
+
+[mcts]
+num_simulations = 200        # search quality sets the quality of every training target; 2x the small config on purpose
+c_puct = 1.5
+dirichlet_alpha = 0.3
+dirichlet_epsilon = 0.25
+draw_contempt = 0.05
+
+[self_play]
+games_per_iteration = 128
+max_plies = 300
+sampling_plies = 30
+workers = 4
+q_weight = 0.5
+truncation_scale = 5.0
+
+[buffer]
+capacity = 400_000
+min_size = 4_096
+
+[learner]
+batch_size = 256
+learning_rate = 5e-5         # 4x below the first run's 2e-4, which already moved the policy ~0.5 nats per iteration
+weight_decay = 1e-4
+max_grad_norm = 1.0
+value_coef = 1.0
+warmup_steps = 100           # short warmup; total is 200 x 320 = 64,000 steps
+min_lr_ratio = 0.05
+kl_threshold = 0.15          # stop the iteration once the mean policy KL per step crosses this: keeps the fine-tune in the supervised basin
+
+[supervised_mix]             # the anti-forgetting anchor; omit the section to train on self-play only
+directory = "data/shards/2018-06"
+split = "train"
+fraction = 0.25
+smoothing = 0.1              # same as the supervised run
+
+[evaluation]
+every = 5
+pairs = 40                   # 80 games per gate match, SE ~5.5%: a neutral candidate clears 0.55 less than 1% of the time by luck
+gate_threshold = 0.55
+consecutive_passes = 2       # two passing evaluations in a row before best is replaced
+anchor_threshold = 0.5       # also require >= 50% against the iteration-0 network: drift below the warm start blocks promotion
+num_simulations = 100
+opening_plies = 4
+baseline_pairs = 5
+gating = true

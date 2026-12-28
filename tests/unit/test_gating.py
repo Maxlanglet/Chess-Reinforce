@@ -28,6 +28,32 @@ def test_promotion_threshold(wins: int, draws: int, losses: int, promoted: bool)
     assert should_promote(result, threshold=0.55) is promoted
 
 
+def test_a_candidate_losing_to_the_anchor_is_not_promoted() -> None:
+    gate = MatchResult("candidate", "best", wins=12, losses=8)  # 60% vs best
+    anchor = MatchResult("candidate", "anchor", wins=3, draws=4, losses=13)  # 25% vs the iteration-0 net
+
+    assert should_promote(gate, threshold=0.55) is True
+    assert should_promote(gate, threshold=0.55, anchor=anchor, anchor_threshold=0.5) is False
+    assert should_promote(gate, threshold=0.55, anchor=MatchResult("candidate", "anchor", wins=8, draws=8), anchor_threshold=0.5) is True
+
+
+def test_report_contains_the_anchor_when_one_is_played() -> None:
+    config = tiny_config(baseline_pairs=0)
+    report = evaluate_candidate(tiny_network(0), tiny_network(1), config, seed=0, anchor=tiny_network(2))
+
+    assert report.anchor is not None
+    assert report.anchor.games == 2
+    assert len(report.games) == 4  # gate pair + anchor pair
+    assert "eval/anchor/score" in report.as_metrics()
+
+
+def test_no_anchor_by_default() -> None:
+    report = evaluate_candidate(tiny_network(0), tiny_network(1), tiny_config(baseline_pairs=0), seed=0)
+
+    assert report.anchor is None
+    assert "eval/anchor/score" not in report.as_metrics()
+
+
 def test_report_contains_the_gate_and_the_baselines() -> None:
     report = evaluate_candidate(tiny_network(0), tiny_network(1), tiny_config(), seed=0)
     metrics = report.as_metrics()
