@@ -61,10 +61,13 @@ class Learner:
 
         self._network.train()
         history: list[dict[str, float]] = []
+        threshold = self._config.kl_threshold
 
         try:
             for _ in range(num_steps):
                 history.append(self._step(buffer.sample_batch(self._config.batch_size, rng)))
+                if threshold is not None and len(history) >= 4 and sum(step["policy_kl"] for step in history) / len(history) > threshold:
+                    break  # the iteration moved the policy far enough; the remaining steps would only drift further
         finally:
             self._network.eval()
 

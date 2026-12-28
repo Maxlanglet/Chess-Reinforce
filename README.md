@@ -2,7 +2,7 @@
 
 A chess engine learned from scratch — a learning project about reinforcement learning, built step by step: environment, baselines, policy gradients, actor-critic, self-play, MCTS, AlphaZero, and a supervised track on Lichess games. Every phase is documented in `docs/` with its problem, theory, implementation, and tests.
 
-**Where it stands:** the supervised network (6×64, trained on 26M Lichess positions) plays at **1340 ± 66 Elo** on its own, and with MCTS@400 ladders at about **2400–2500 Stockfish Elo** (SF 1700–2500, 2026-12-25). A self-play fine-tuning run from that checkpoint is in progress (S9).
+**Where it stands:** the supervised network (6×64, trained on 26M Lichess positions) plays at **1340 ± 66 Elo** on its own, and with MCTS@400 ladders at about **2400–2500 Stockfish Elo** (SF 1700–2500, 2026-12-25). Self-play fine-tuning from that checkpoint was attempted twice (S9/S10); both runs stayed within the same 2440–2480 Elo band, and the final direct match against the warm-start checkpoint was 44.5% (−38 Elo, CI [−100, +21]), so the project concludes with the supervised + MCTS@400 agent as the best result.
 
 ## Setup
 

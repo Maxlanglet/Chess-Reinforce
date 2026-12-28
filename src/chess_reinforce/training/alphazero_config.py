@@ -57,6 +57,7 @@ class LearnerConfig(BaseModel):
     value_coef: float = Field(default=1.0, ge=0)
     warmup_steps: int = Field(default=200, ge=0)
     min_lr_ratio: float = Field(default=0.05, ge=0, le=1)
+    kl_threshold: float | None = Field(default=None, gt=0)  # stop the iteration once the mean policy KL per step crosses this; None disables the cap
 
 
 class SupervisedMixConfig(BaseModel):
@@ -76,6 +77,8 @@ class EvaluationConfig(BaseModel):
     every: int = Field(default=1, ge=1)  # iterations between evaluation matches
     pairs: int = Field(default=20, ge=1)  # candidate vs best; one pair = one game with each colour
     gate_threshold: float = Field(default=0.55, gt=0.5, le=1)  # the candidate replaces best at or above this score
+    consecutive_passes: int = Field(default=1, ge=1)  # promotions need this many passing evaluations in a row; a single lucky match no longer replaces best
+    anchor_threshold: float = Field(default=0.5, gt=0, le=1)  # the candidate must also hold at least this score against the iteration-0 network to be promoted; 1.0 disables the anchor
     num_simulations: int = Field(default=100, ge=2)
     opening_plies: int = Field(default=4, ge=0)  # random opening moves, otherwise noiseless games repeat
     baseline_pairs: int = Field(default=5, ge=0)  # games against random and material; 0 disables them

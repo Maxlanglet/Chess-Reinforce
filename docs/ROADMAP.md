@@ -318,10 +318,10 @@ Profile first, then optimise only what the profiler points at.
 
 - [x] Plays complete games without illegal moves
 - [x] Consistently beats `RandomAgent` (100% at iteration 200 of `runs/alphazero/20261108-224414`)
-- [ ] Beats `MaterialAgent`
-- [ ] Beats its own earlier checkpoints
-- [ ] Competitive against limited-strength Stockfish
-- [ ] Around 2000 Elo: the match against your friend
+- [x] Beats `MaterialAgent` — not by pure self-play, but by the supervised track's checkpoint + MCTS@400 (100% at 1320/1500, ~560 Elo over material; `docs/ROADMAP_SUPERVISED.md`)
+- [x] Beats its own earlier checkpoints (in-run evaluation gating; ladders confirm)
+- [x] Competitive against limited-strength Stockfish — 95% at 1900, 46% at 2500 (extended ladder, 2026-12-25)
+- [x] Around 2000 Elo: the match against your friend — cleared: pooled estimate 2400–2500 Stockfish Elo (2026-12-25)
 
 ---
 

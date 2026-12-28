@@ -150,8 +150,12 @@ function onDrop(source, target) {
 // Called by chessboard.js when a drag begins (mouse or touch). A plain
 // click on a piece is just a 0-pixel drag: selecting here (and letting the
 // drop snap back) gives us "tap a piece to select" for free on desktop,
-// while real drags proceed normally.
+// while real drags proceed normally. Opponent pieces must never start a
+// drag — tapping one is how you capture in click-click mode, and that tap
+// has to reach clickSquare instead.
 function onDragStart(source) {
+  const piece = game.get(source);
+  if (!piece || piece.color !== playerColor) return false; // not ours: cancel
   if (selected === source) {
     // second press on the already-selected piece: deselect (the drag is
     // cancelled and the piece snaps back)
@@ -274,11 +278,12 @@ function bindSquareClicks() {
     if (Math.abs(x - pressX) > TAP_SLOP || Math.abs(y - pressY) > TAP_SLOP) {
       return; // dragged, not tapped
     }
-    // Taps on pieces are owned by chessboard.js's drag machinery
+    // Taps on our own pieces are owned by chessboard.js's drag machinery
     // (onDragStart selects; a 0-pixel drop snaps back and keeps the
-    // selection). Only empty squares go through the tap path.
+    // selection). Empty squares and enemy pieces (capture targets) go
+    // through the tap path.
     const piece = game.get(square);
-    if (piece) return;
+    if (piece && piece.color === playerColor) return;
     clickSquare(square);
   };
 

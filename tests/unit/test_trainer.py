@@ -161,9 +161,12 @@ def test_game_seeds_are_reproducible_and_distinct() -> None:
     assert game_seed(1, 0, 0) != game_seed(0, 0, 1000)
 
 
-def fixed_result(wins: int, losses: int):
-    def evaluate(candidate, best, config, seed) -> EvaluationReport:
-        return EvaluationReport(gate=MatchResult("candidate", "best", wins=wins, losses=losses))
+def fixed_result(wins: int, losses: int, anchor_wins: int | None = None, anchor_losses: int | None = None):
+    def evaluate(candidate, best, config, seed, anchor=None) -> EvaluationReport:
+        anchor_result = None
+        if anchor is not None and anchor_wins is not None:
+            anchor_result = MatchResult("candidate", "anchor", wins=anchor_wins, losses=anchor_losses or 0)
+        return EvaluationReport(gate=MatchResult("candidate", "best", wins=wins, losses=losses), anchor=anchor_result)
 
     return evaluate
 
@@ -216,11 +219,36 @@ def test_without_gating_the_latest_network_always_plays(tmp_path: Path, monkeypa
     assert load(run_dir / "best.pt")["iteration"] == 2
 
 
+def test_one_pass_alone_does_not_promote_with_consecutive_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    results = [fixed_result(wins=2, losses=0), fixed_result(wins=0, losses=2)]  # pass, then fail
+    calls = iter(results * 2)
+    monkeypatch.setattr(trainer, "evaluate_candidate", lambda *args, **kwargs: next(calls)(*args, **kwargs))
+    config, source = smoke(tmp_path, "evaluation.gating=true", "evaluation.consecutive_passes=2", "iterations=4")
+    run_dir = train(config, source, device=CPU)
+
+    assert load(run_dir / "best.pt")["iteration"] == 0  # the pass was never followed by a second one
+
+
+def test_two_consecutive_passes_promote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=2, losses=0, anchor_wins=2, anchor_losses=0))
+    run_dir = train(*smoke(tmp_path, "evaluation.gating=true", "evaluation.consecutive_passes=2", "iterations=2"), device=CPU)
+    # iterations=2 gives 2 evaluations, both passing: promotion needs the counter to reach 2
+
+    assert load(run_dir / "best.pt")["iteration"] == 2
+
+
+def test_a_candidate_losing_to_the_anchor_is_never_promoted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trainer, "evaluate_candidate", fixed_result(wins=2, losses=0, anchor_wins=0, anchor_losses=2))
+    run_dir = train(*smoke(tmp_path, "evaluation.gating=true"), device=CPU)
+
+    assert load(run_dir / "best.pt")["iteration"] == 0  # 100% vs best but 0% vs the iteration-0 net
+
+
 def test_evaluation_games_are_saved(tmp_path: Path) -> None:
     run_dir = train(*smoke(tmp_path), device=CPU)
 
     assert (run_dir / "best.pt").exists()
-    assert (run_dir / "games" / "eval_0001.pgn").read_text().count("[Event ") == 2 + 2 * 2  # gate pair + 2 baseline pairs
+    assert (run_dir / "games" / "eval_0001.pgn").read_text().count("[Event ") == 2 + 2 * 3  # gate pair + anchor pair + 2 baseline pairs
 
 
 def test_worker_pool_plays_reproducible_games() -> None:
